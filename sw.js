@@ -1,0 +1,45 @@
+'use strict';
+
+// Fa funzionare Todubbles senza connessione.
+// Con la connessione si usa sempre la versione più recente; senza, l'ultima copia scaricata.
+const COPIA = 'todubbles-1';
+const FILE = [
+  './', 'style.css', 'cellule.js', 'app.js', 'manifest.webmanifest',
+  'caratteri/cherry-bomb-one.woff2', 'caratteri/cherry-bomb-one-est.woff2',
+  'caratteri/montserrat.woff2', 'caratteri/montserrat-est.woff2',
+  'icone/icona.svg', 'icone/icona-192.png', 'icone/icona-512.png', 'icone/icona-piena-512.png', 'icone/icona-apple-180.png'
+];
+const INDIRIZZI = new Set(FILE.map(f => new URL(f, self.registration.scope).href));
+const ATTESA = 4000;  // con una rete lentissima, dopo 4 secondi si usa la copia
+
+self.addEventListener('install', e => {
+  e.waitUntil(caches.open(COPIA).then(c => c.addAll(FILE.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys()
+    .then(nomi => Promise.all(nomi.filter(n => n.startsWith('todubbles-') && n !== COPIA).map(n => caches.delete(n))))
+    .then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', e => {
+  if (e.request.method !== 'GET') return;
+  const indirizzo = new URL(e.request.url);
+  indirizzo.search = indirizzo.hash = '';
+  indirizzo.pathname = indirizzo.pathname.replace(/\/index\.html$/, '/');
+  if (!INDIRIZZI.has(indirizzo.href)) return;  // il resto non riguarda l'app
+
+  const rete = fetch(indirizzo.href, { cache: 'no-cache' }).then(async risposta => {
+    if (!risposta.ok) throw new Error(risposta.status);
+    const copia = risposta.clone();
+    await caches.open(COPIA).then(c => c.put(indirizzo.href, copia)).catch(() => {});
+    return risposta;
+  });
+  const salvata = () => caches.match(indirizzo.href, { cacheName: COPIA });
+  e.waitUntil(rete.catch(() => {}));
+  e.respondWith((async () => {
+    const lenta = new Promise(r => setTimeout(r, ATTESA)).then(salvata).then(c => c ?? rete);
+    try { return await Promise.race([rete, lenta]); }
+    catch { return await salvata() ?? Response.error(); }
+  })());
+});
