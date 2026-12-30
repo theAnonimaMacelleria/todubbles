@@ -33,6 +33,11 @@ const Cellule = (() => {
   const DECORATIVE_TENUI = 0.65;     // quanto il colore va verso lo sfondo: 0 pieno, 1 invisibile
   const DECORATIVE_MEMBRANA = 7;     // spessore della membrana che unisce quelle di colore simile
   const DECORATIVE_CONTATTO = 10;    // spessore della membrana: a questa distanza toccano le bolle vere
+  // Bolle sfuocate: grandi e lontane, dietro a tutto il resto
+  const SFOCATE = 0.75;              // quanto si vedono: 0 le spegne, 1 colore pieno
+  const SFOCATE_QUANTE = 12;
+  const SFOCATE_RAGGI = [0.05, 0.17]; // dalla più piccola alla più grande, rispetto allo schermo
+  const SFOCATE_MOVIMENTO = 1;       // 0 ferme, 2 il doppio più veloci
   const CORPO_MINIMO = 12;      // carattere più piccolo, in pixel
 
   const area = document.getElementById('area');
@@ -516,12 +521,14 @@ uniform float densita;      // pixel reali per pixel CSS
 uniform float tempo;
 uniform int quante;
 uniform int quanteDecorative;
+uniform int quanteSfocate;
 // Tutti gli altri dati stanno in una texture: molti telefoni accettano solo 224 uniform. Una riga per tipo:
 //   0  per ogni bolla fino a 6 bollicine: x, y, raggio, quanto è fatta
 //   1  per ogni bolla: urgenza e luce
 //   2  per ogni bolla: x, y, raggio, colore + 16 * gruppo
 //   3  per ogni bolla decorativa: x, y, raggio, sfumatura + 16 * famiglia
 //   4  tinte, 16 per tipo: bolle in alto, in basso, decorative in alto, in basso
+//   5  per ogni bolla sfuocata: x, y, raggio, sfumatura + sfocatura (da 0 a 1)
 uniform sampler2D dati;
 vec4 cella(int i) { return texelFetch(dati, ivec2(i, 2), 0); }
 vec4 decorativa(int i) { return texelFetch(dati, ivec2(i, 3), 0); }
@@ -644,6 +651,16 @@ void main() {
   float ombraQ = 1.0 - exp(-alonePeso * 1.1);
   vec3 ombraColore = aloneColore / max(alonePeso, 0.0001);
   vec3 c = mix(vec3(0.925, 0.915, 0.918), vec3(0.872, 0.858, 0.866), y);
+  for (int i = 0; i < quanteSfocate; i++) {
+    vec4 q = texelFetch(dati, ivec2(i, 5), 0);
+    vec2 d = p - q.xy;
+    int k = int(q.w);
+    float bordo = length(d) / q.z, sfoca = 0.10 + 0.16 * fract(q.w);
+    if (bordo > 1.0 + sfoca) continue;
+    vec3 tinta = mix(tinteD(k), tinteD2(k), smoothstep(-0.9, 0.9, d.y / q.z));
+    tinta = mix(tinta, vec3(1.0), 0.35 * exp(-dot(d / q.z + 0.38, d / q.z + 0.38) * 3.5));   // riflesso, anche lui sfuocato
+    c = mix(c, tinta, (1.0 - smoothstep(1.0 - sfoca, 1.0 + sfoca, bordo)) * ${SFOCATE.toFixed(2)});
+  }
   c = mix(c, ombraColore * 0.90, ombraQ * 0.58 * OMBRA);
   vec3 luce = luceColore / max(luceTotale, 0.0001);
   float quantaLuce = 1.0 - exp(-luceTotale * 1.6);
@@ -757,7 +774,7 @@ void main() {
 
   let gl = tela.getContext('webgl2', { antialias: false, alpha: false });
   let u, qualita = 1.5, lenti = 0;
-  const LARGA = MAX * POSTI_MAX, RIGHE = 5;   // la texture dei dati: le righe sono descritte nello shader
+  const LARGA = MAX * POSTI_MAX, RIGHE = 6;   // la texture dei dati: le righe sono descritte nello shader
   const dati = new Float32Array(LARGA * RIGHE * 4);
   const metti = (riga, i, valori) => dati.set(valori, (riga * LARGA + i) * 4);
   const rgbDi = t => [1, 3, 5].map(i => parseInt(t.slice(i, i + 2), 16) / 255);
@@ -777,7 +794,7 @@ void main() {
     gl.linkProgram(programma);
     if (!gl.getProgramParameter(programma, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(programma));
     gl.useProgram(programma);
-    u = Object.fromEntries(['schermo', 'densita', 'tempo', 'quante', 'quanteDecorative', 'dati'].map(n => [n, gl.getUniformLocation(programma, n)]));
+    u = Object.fromEntries(['schermo', 'densita', 'tempo', 'quante', 'quanteDecorative', 'quanteSfocate', 'dati'].map(n => [n, gl.getUniformLocation(programma, n)]));
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, LARGA, RIGHE, 0, gl.RGBA, gl.FLOAT, null);
     for (const lato of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, lato, gl.NEAREST);
@@ -788,6 +805,26 @@ void main() {
     if (passato > 0.5) return;
     lenti = passato > 0.04 ? lenti + 1 : Math.max(0, lenti - 1);
     if (lenti > 30 && qualita > 0.6) { qualita *= 0.8; lenti = 0; }
+  }
+
+  // Ferme rispetto allo schermo: le altre bolle ci scorrono davanti
+  const sfocate = Array.from({ length: SFOCATE ? SFOCATE_QUANTE : 0 }, (_, i) => ({
+    // Distribuite in modo regolare, con un punto di partenza a caso
+    x: (i * 0.618 + 0.13) % 1, y: (i + 0.5) / SFOCATE_QUANTE, raggio: casuale(...SFOCATE_RAGGI),
+    tinta: Math.random(), sfoca: casuale(0, 0.95), fase: casuale(0, 6.28)
+  }));
+  function preparaSfocate() {
+    const w = tela.clientWidth, h = tela.clientHeight, lato = Math.sqrt(w * h);
+    if (!palette.length) return 0;
+    // Ognuna gira largo per conto suo: due onde di ritmo diverso, così il percorso non si ripete
+    const t = tempo * SFOCATE_MOVIMENTO;
+    sfocate.forEach((b, i) => {
+      const v = 0.75 + 0.5 * b.tinta;
+      const x = b.x + 0.13 * Math.sin(t * 0.17 * v + b.fase) + 0.05 * Math.sin(t * 0.31 * v + b.fase * 3);
+      const y = b.y + 0.13 * Math.cos(t * 0.14 * v + b.fase * 2) + 0.05 * Math.cos(t * 0.29 * v + b.fase * 5);
+      metti(5, i, [x * w, y * h, b.raggio * lato, Math.floor(b.tinta * Math.min(16, palette.length)) + b.sfoca]);
+    });
+    return sfocate.length;
   }
 
   function dipingi() {
@@ -821,6 +858,7 @@ void main() {
     for (const d of decorative) if (d.r > 0.5 && m < DECORATIVE) metti(3, m++, [d.x + origine.left, d.y + origine.top, d.r, d.tinta + 16 * d.famiglia]);
     palette.slice(0, 16).forEach((t, k) => { metti(4, k + 32, tenue(t.tinte[0])); metti(4, k + 48, tenue(t.tinte[1])); });
     gl.uniform1i(u.quanteDecorative, m);
+    gl.uniform1i(u.quanteSfocate, preparaSfocate());
 
     gl.uniform2f(u.schermo, tela.clientWidth, h / densita);
     gl.uniform1f(u.densita, densita);

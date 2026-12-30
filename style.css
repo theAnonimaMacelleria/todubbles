@@ -263,8 +263,8 @@ main { flex: 1; display: flex; flex-direction: column; padding: 0 var(--margine)
 .tasti { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* ID e dispositivi */
-#mio-id { position: fixed; inset-inline-end: var(--margine); bottom: calc(var(--margine) + env(safe-area-inset-bottom)); z-index: 1; min-height: 36px; font-size: 21px; letter-spacing: .02em; -webkit-text-stroke: .35px; }
-#mio-id:hover { text-decoration: underline; }
+#mio-id { position: fixed; inset-inline-end: var(--margine); bottom: calc(var(--margine) + env(safe-area-inset-bottom)); z-index: 1; min-height: 36px; font-size: 21px; letter-spacing: .02em; -webkit-text-stroke: .35px; opacity: .35; transition: opacity .15s; }
+#mio-id:hover, #mio-id:focus-visible { opacity: 1; }
 #qr { width: min(220px, 100%); margin: 0 auto; border-radius: 14px; overflow: hidden; background: #fff; scale: calc(1 / var(--stretto)) 1; }
 #qr svg { display: block; width: 100%; height: auto; }
 #codice { text-align: center; font: 600 17px/1.6 Consolas, Menlo, monospace; user-select: all; }
