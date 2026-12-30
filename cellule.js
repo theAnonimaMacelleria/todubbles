@@ -79,7 +79,7 @@ const Cellule = (() => {
       c.meta = RAGGIO * Math.sqrt(v.peso) * scala;
       disponiPassi(c, v.passi, apri, spunta);
       scriviTimer(c, v.timer);
-      scriviEtichetta(c, v.testo);
+      scriviEtichetta(c, v.testo, v.descrizione);
     }
     for (const c of cellule) if (!presenti.has(c.id)) { c.viva = false; c.el.inert = true; }
 
@@ -281,7 +281,7 @@ const Cellule = (() => {
     const el = document.createElement('div');
     el.className = 'cellula';
     el.innerHTML = `<div class="testata"><button type="button" class="fatto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5 5L20 6"/></svg></button>
-      <button type="button" class="apri"><span></span></button><span class="timer"></span></div>`;
+      <button type="button" class="apri"><span></span><span class="descrizione"></span></button><span class="timer"></span></div>`;
     el.querySelector('.apri').onclick = () => apri(id);
     el.querySelector('.fatto').onclick = () => completa(id);
     return el;
@@ -293,29 +293,45 @@ const Cellule = (() => {
     el.style.fontSize = Math.min(20, Math.max(12, c.meta * 0.15)) + 'px';
   }
 
-  function scriviEtichetta(c, testo) {
+  function scriviEtichetta(c, testo, descrizione) {
     const span = c.el.querySelector('.apri span');
     span.textContent = testo;
-    c.el.querySelector('.apri').title = testo;
+    c.el.querySelector('.apri').title = descrizione ? testo + '\n' + descrizione : testo;
     c.el.querySelector('.fatto').setAttribute('aria-label', tr('Segna come fatta: {testo}', { testo }));
     c.el.style.width = c.el.style.height = c.meta * 2 + 'px';
     c.el.style.setProperty('--sfumatura', `linear-gradient(${c.colori})`);
     const n = c.passi.length, sotto = c.el.querySelector('.timer').textContent ? 20 : 0;  // posto per il timer
     c.el.classList.toggle('con-passi', n > 0);
-    if (n) adatta(span, { w: c.meta * 1.1, largo: c.meta * 1.2, h: c.meta * 0.64 - 26 - sotto / 2, da: Math.min(30, c.meta * 0.18), a: CORPO_MINIMO });
-    else adatta(span, { w: c.meta * 1.36, largo: c.meta * 1.62, h: c.meta * 1.38 - 30 - sotto, da: Math.min(34, c.meta * 0.25), a: CORPO_MINIMO });
+    // La descrizione occupa al massimo due quinti dello spazio; se non c'è posto si legge aprendo la bolla
+    const sua = c.el.querySelector('.descrizione'), corpo = Math.min(16, Math.max(11, c.meta * 0.085));
+    const posto = n ? c.meta * 0.64 - 26 - sotto / 2 : c.meta * 1.38 - 30 - sotto;
+    const righe = descrizione ? Math.min(n ? 2 : 4, Math.floor((posto * 0.42 - 3) / (corpo * 1.25))) : 0;
+    sua.hidden = righe < 1;
+    sua.textContent = descrizione;
+    sua.style.padding = SEGNI.test(descrizione) ? '.15em 0' : '';
+    Object.assign(sua.style, { fontSize: corpo + 'px', width: c.meta * (n ? 1.1 : 1.36) + 'px', webkitLineClamp: Math.max(1, righe) });
+    const suo = righe < 1 ? 0 : sua.offsetHeight + 3;
+    if (n) adatta(span, { w: c.meta * 1.1, largo: c.meta * 1.2, h: posto - suo, da: Math.min(30, c.meta * 0.18), a: CORPO_MINIMO });
+    else adatta(span, { w: c.meta * 1.36, largo: c.meta * 1.62, h: posto - suo, da: Math.min(34, c.meta * 0.25), a: CORPO_MINIMO });
   }
 
+  const SEGNI = /[\u0900-\u097f\u0600-\u06ff]/, IDEOGRAMMI = /[\u3400-\u9fff]/;
   // Sceglie il carattere più grande con cui il testo entra; altrimenti tronca con i puntini
   function adatta(span, { w, largo, h, da, a }) {
     const s = span.style;
     s.hyphens = 'manual';
     s.overflowWrap = 'normal';
     s.webkitLineClamp = 'none';
+    // In hindi e in arabo i segni sopra e sotto le lettere escono dalla riga: serve un margine per non tagliarli
+    const margine = SEGNI.test(span.textContent) ? 0.26 : 0;
+    s.padding = `${margine / 2}em 0 ${margine}em`;
+    // Gli ideogrammi non ci sono in Cherry Bomb One: si usa il carattere del dispositivo, nel peso più spesso
+    s.fontWeight = IDEOGRAMMI.test(span.textContent) ? 900 : '';
+    s.margin = `${-margine / 2}em 0 ${-margine}em`;
     const entra = (corpo, larghezza) => {
       s.fontSize = corpo + 'px';
       s.width = larghezza + 'px';
-      return span.scrollHeight <= h && span.scrollWidth <= Math.ceil(larghezza);
+      return span.scrollHeight - corpo * margine * 1.5 <= h && span.scrollWidth <= Math.ceil(larghezza);
     };
     for (let corpo = Math.round(Math.max(a, da)); corpo >= a; corpo--) if (entra(corpo, w)) return;
     if (entra(a - 1, largo)) return;

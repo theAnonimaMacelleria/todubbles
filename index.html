@@ -30,6 +30,11 @@
       </div>
     </div>
     <button type="button" id="arrivate" hidden></button>
+    <div id="angolo">
+      <button type="button" id="contatti" aria-label="Contatti" title="Contatti"></button>
+      <button type="button" id="aiuto" aria-label="Guida" title="Guida"></button>
+      <button type="button" id="impostazioni" aria-label="Impostazioni" title="Impostazioni"></button>
+    </div>
     <nav aria-label="Sezioni">
       <button type="button" id="nuova" aria-label="Nuova attività"><span aria-hidden="true">+</span></button>
       <button type="button" data-vista="cellule">Bacheca</button>
@@ -118,6 +123,60 @@
     <button type="button" id="mio-id" title="Copia il tuo ID" hidden></button>
   </main>
 
+  <dialog id="finestra-guida" aria-labelledby="guida-titolo">
+    <form method="dialog">
+      <h2 id="guida-titolo"></h2>
+      <p id="guida-inizio"></p>
+      <div id="guida-voci"></div>
+      <p id="guida-contatto"></p>
+      <div class="azioni">
+        <button type="button" class="testo" id="guida-altra"></button>
+        <button class="pieno">Chiudi</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="finestra-impostazioni" aria-labelledby="impostazioni-titolo">
+    <form>
+      <h2 id="impostazioni-titolo">Impostazioni</h2>
+      <div class="campo">
+        <label for="lingua">Lingua</label>
+        <select id="lingua"></select>
+      </div>
+      <p class="nota">In automatico Todubbles usa la lingua del dispositivo. Se ne scegli un'altra, vale solo su questo dispositivo.</p>
+      <div class="azioni">
+        <button type="button" class="contorno" id="impostazioni-chiudi">Annulla</button>
+        <button class="pieno">Salva</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="finestra-contatti" aria-labelledby="contatti-titolo">
+    <form autocomplete="off">
+      <h2 id="contatti-titolo">Contatti</h2>
+      <p>Hai una domanda, un'idea o qualcosa che non funziona? Scrivici.</p>
+      <div class="campo">
+        <label for="contatti-tema">Argomento</label>
+        <select id="contatti-tema">
+          <option>Domanda</option>
+          <option>Suggerimento</option>
+          <option>Problema</option>
+          <option>Privacy e dati</option>
+        </select>
+      </div>
+      <div class="campo">
+        <label for="contatti-testo">Messaggio</label>
+        <textarea id="contatti-testo" rows="5" maxlength="1500" required></textarea>
+      </div>
+      <p class="nota">Si apre il tuo programma di posta con il messaggio già scritto: controllalo e invialo da lì. Non scrivere mai il codice di collegamento.</p>
+      <p>Oppure scrivi a <strong id="contatti-email"></strong> <button type="button" class="testo" id="contatti-copia">Copia</button></p>
+      <div class="azioni">
+        <button type="button" class="contorno" id="contatti-chiudi">Chiudi</button>
+        <button class="pieno">Prepara email</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="finestra-invia" aria-labelledby="invia-titolo">
     <form autocomplete="off">
       <h2 id="invia-titolo">Invia bolla</h2>
@@ -153,6 +212,7 @@
       </div>
       <div class="ricevuta">
         <strong id="ricevuta-testo"></strong>
+        <p id="ricevuta-descrizione"></p>
         <p id="ricevuta-urgenza"></p>
         <ul id="ricevuta-passi"></ul>
       </div>
@@ -209,8 +269,14 @@
   <dialog id="scheda" aria-labelledby="scheda-titolo">
     <form method="dialog" autocomplete="off">
       <h2 id="scheda-titolo"></h2>
-      <label for="testo">Cosa devi fare?</label>
-      <textarea id="testo" rows="2" maxlength="140" required></textarea>
+      <div class="campo">
+        <label for="testo">Titolo</label>
+        <textarea id="testo" rows="1" maxlength="140" required placeholder="Cosa devi fare?"></textarea>
+      </div>
+      <div class="campo">
+        <label for="descrizione">Descrizione (facoltativa)</label>
+        <textarea id="descrizione" rows="2" maxlength="300"></textarea>
+      </div>
       <fieldset>
         <legend>Importanza</legend>
         <div class="scelte" id="scelta-peso">
@@ -240,6 +306,20 @@
             <input type="date" id="nascondi-data">
           </div>
           <p id="nascondi-nota"></p>
+        </div>
+        <div id="riga-ripeti" hidden>
+          <label><input type="checkbox" id="ripeti"> Si ripete</label>
+          <div id="come-ripete">
+            <label for="ripeti-ogni">Ogni</label>
+            <input type="number" id="ripeti-ogni" required min="1" max="99" step="1" inputmode="numeric">
+            <select id="ripeti-unita" aria-label="Periodo"></select>
+          </div>
+          <div id="ripeti-riappare">
+            <label for="ripeti-prima">Una volta completata, falla riapparire</label>
+            <input type="number" id="ripeti-prima" required min="1" max="999" step="1" inputmode="numeric">
+            <span>giorni prima della scadenza</span>
+          </div>
+          <p id="ripeti-nota"></p>
         </div>
       </fieldset>
       <fieldset>
@@ -272,6 +352,7 @@
   <script src="librerie/qrcode.js"></script>
   <script src="sincro.js"></script>
   <script src="scambio.js"></script>
+  <script src="guida.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

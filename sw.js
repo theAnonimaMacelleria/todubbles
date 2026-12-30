@@ -2,13 +2,16 @@
 
 // Fa funzionare Todubbles senza connessione.
 // Con la connessione si usa sempre la versione più recente; senza, l'ultima copia scaricata.
-const COPIA = 'todubbles-10';
+const COPIA = 'todubbles-19';
 const FILE = [
-  './', 'style.css', 'testi.js', 'cellule.js', 'sincro.js', 'scambio.js', 'postino.js', 'app.js', 'manifest.webmanifest',
+  './', 'style.css', 'testi.js', 'cellule.js', 'sincro.js', 'scambio.js', 'postino.js', 'guida.js', 'app.js', 'manifest.webmanifest',
   'librerie/qrcode.js', 'librerie/firebase-app.js', 'librerie/firebase-auth.js', 'librerie/firebase-firestore.js',
   'caratteri/cherry-bomb-one.woff2', 'caratteri/cherry-bomb-one-est.woff2',
   'caratteri/montserrat.woff2', 'caratteri/montserrat-est.woff2',
+  'caratteri/rubik-cirillico.woff2', 'caratteri/montserrat-cirillico.woff2', 'caratteri/baloo-hindi.woff2', 'caratteri/poppins-hindi.woff2',
+  'caratteri/baloo-arabo.woff2', 'caratteri/cairo-arabo.woff2', 'caratteri/cherry-bomb-one-kana.woff2',
   'audio/Audio_bolla.mp3',
+  'icone/icona-mail.png', 'icone/icona-guida.png', 'icone/icona-ingranaggio.png',
   'icone/icona.svg', 'icone/icona-192.png', 'icone/icona-512.png', 'icone/icona-piena-512.png', 'icone/icona-apple-180.png'
 ];
 const INDIRIZZI = new Set(FILE.map(f => new URL(f, self.registration.scope).href));

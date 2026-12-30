@@ -43,6 +43,7 @@ const nuovoId = () => Date.now().toString(36) + Math.random().toString(36).slice
 
 // attività: { id, testo, peso: 1|2|4, categoria, urgenza: null|{ tipo, numero, scadenza }, creata, completata: null|data, passi: [{ id, testo, fatto }],
 //   e, solo se servono: nascondi: giorni prima della scadenza in cui riappare;
+//   descrizione: testo libero; ripeti: { ogni, unita: chiave di UNITA, giorno: del mese in cui cade, prima: giorni prima della scadenza in cui riappare };
 //   nascostaFino: per chi non ha scadenza, data in cui riappare o 0 se la si mostra a mano; inviata: [{ id, nome, quando }] }
 const statoIniziale = () => ({
   categorie: [
@@ -138,6 +139,40 @@ const riappare = a => a.urgenza?.scadenza ? (a.nascondi ? a.urgenza.scadenza - a
   : a.urgenza?.tipo === 'super' || a.nascostaFino === undefined ? 0 : a.nascostaFino || Infinity;
 const nascosta = a => !a.completata && riappare(a) > Date.now();
 
+// Attività che si ripetono: completarle le sposta alla scadenza successiva
+const UNITA = {
+  giorni: { uno: 'giorno', tanti: 'giorni', durata: 1, prima: 1 },
+  settimane: { uno: 'settimana', tanti: 'settimane', durata: 7, prima: 2 },
+  mesi: { uno: 'mese', tanti: 'mesi', durata: 28, prima: 5 },
+  anni: { uno: 'anno', tanti: 'anni', durata: 365, prima: 14 }
+};
+// La prima scadenza futura dopo quella data; quelle saltate non si recuperano
+function prossima(scadenza, { ogni, unita, giorno }) {
+  const adesso = Date.now(), d = new Date(scadenza);
+  const passo = n => {
+    const x = new Date(scadenza);
+    if (unita === 'giorni' || unita === 'settimane') x.setDate(d.getDate() + n * ogni * UNITA[unita].durata);
+    else {
+      // Il 31 diventa l'ultimo giorno dei mesi più corti, poi torna 31
+      x.setDate(1);
+      x.setMonth(d.getMonth() + n * ogni * (unita === 'anni' ? 12 : 1));
+      x.setDate(Math.min(giorno, new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate()));
+    }
+    return x.getTime();
+  };
+  // Per una scadenza molto vecchia si parte già vicino a oggi
+  let n = Math.max(1, Math.floor((adesso - scadenza) / GIORNO / (ogni * UNITA[unita].durata * 1.11)) - 1);
+  while (passo(n) <= adesso) n++;
+  return passo(n);
+}
+const siRipete = a => !!a.ripeti && !!a.urgenza?.scadenza;
+function riprogramma(a) {
+  const scadenza = prossima(a.urgenza.scadenza, a.ripeti);
+  a.urgenza = { tipo: 'giorno', numero: scadenza, scadenza };
+  a.nascondi = a.ripeti.prima;
+  a.passi = passiDi(a).map(p => ({ ...p, fatto: false }));
+}
+
 // Il tempo che resta, scritto nella bolla
 function timer(a) {
   if (!a?.urgenza?.scadenza) return '';
@@ -146,7 +181,7 @@ function timer(a) {
   const due = n => String(n).padStart(2, '0');
   const giorni = Math.floor(secondi / 86400), ore = Math.floor(secondi / 3600) % 24;
   if (giorni >= 30) return tr('{n}g', { n: giorni });
-  if (giorni) return `${tr('{n}g', { n: giorni })} ${ore}h`;
+  if (giorni) return `${tr('{n}g', { n: giorni })} ${tr('{n}h', { n: ore })}`;
   return `${ore}:${due(Math.floor(secondi / 60) % 60)}:${due(secondi % 60)}`;
 }
 
@@ -154,18 +189,21 @@ function timer(a) {
 const ingrandisce = a => a.urgenza ? 0.7 * 2.57 ** livello(a) : 1;
 
 // Ogni modifica passa da qui: salva, ridisegna e, se c'è un messaggio, offre Annulla
+let annullaUltima = null;
 function modifica(azione, messaggio) {
   const prima = JSON.stringify(stato);
+  annullaUltima = () => {
+    stato = JSON.parse(prima);
+    salva();
+    disegna();
+  };
   azione();
   const salvato = salva();
   disegna();
   if (!salvato) avvisa(tr('Il browser non permette di salvare: le modifiche andranno perse.'));
-  else if (messaggio) avvisa(messaggio, () => {
-    stato = JSON.parse(prima);
-    salva();
-    disegna();
-  });
+  else if (messaggio) avvisa(messaggio, annullaUltima);
   else nascondiAvviso();
+  return salvato;
 }
 
 function salva() {
@@ -233,7 +271,7 @@ function disegnaCellule() {
     const c = categoriaDi(a);
     // Con dei passi la bolla cresce, per contenerli
     const peso = a.peso * ingrandisce(a) + Math.min(7, passiDi(a).length * 1.3);
-    return { chiara: chiara(c), urgenza: livello(a), luce: a.urgenza?.tipo === 'super', timer: timer(a), id: a.id, testo: a.testo, peso, passi: passiDi(a), colori: tinte(c), gruppo: c.id };
+    return { chiara: chiara(c), urgenza: livello(a), luce: a.urgenza?.tipo === 'super', timer: timer(a), id: a.id, testo: a.testo, descrizione: a.descrizione ?? '', peso, passi: passiDi(a), colori: tinte(c), gruppo: c.id };
   }), { apri: apriScheda, completa, spunta, aperte: daFare.length,
     colori: Object.entries(COLORI).map(([nome, tinte]) => ({ tinte, famiglia: SIMILI.findIndex(s => s.includes(nome)) })) });
 }
@@ -342,6 +380,7 @@ function disegnaArchivio() {
     const riga = crea('li', {},
       crea('div', {},
         crea('strong', { textContent: a.testo }),
+        ...(a.descrizione ? [crea('small', { textContent: a.descrizione })] : []),
         crea('small', { textContent: `${categoriaDi(a).nome}, ${data.format(a.completata)}${passiDi(a).length ? `, ${tr('step fatti: {n} di {m}', { n: passiDi(a).filter(p => p.fatto).length, m: passiDi(a).length })}` : ''}` })),
       crea('button', {
         type: 'button', className: 'testo', textContent: tr('Ripristina'),
@@ -519,6 +558,11 @@ function spunta(id, idPasso) {
 
 function completa(id) {
   suona();
+  if (siRipete(trova(id))) {
+    if (!modifica(() => riprogramma(trova(id)))) return;
+    const a = trova(id), si = nascosta(a);
+    return avvisa(tr(si ? 'Fatto! Riapparirà {data}' : 'Fatto! Prossima scadenza {data}', { data: dataLunga.format(si ? riappare(a) : a.urgenza.scadenza) }), annullaUltima);
+  }
   modifica(() => { trova(id).completata = Date.now(); }, tr('Fatto!'));
 }
 function eliminaAttivita(id) {
@@ -553,6 +597,7 @@ function mostraUrgenza(urgenza) {
   const valida = fine && $('urgenza-giorni').checkValidity() && $('urgenza-data').checkValidity();
   $('scadenza').textContent = valida ? tr(fine < Date.now() ? 'Scaduta {data}' : 'Scade {data}', { data: dataLunga.format(fine) }) : '';
   mostraNascondi(valida ? fine : null);
+  mostraRipeti(valida ? fine : null);
 }
 
 // Con una scadenza si nasconde fino a qualche giorno prima, se manca più di un giorno; senza, a mano
@@ -571,6 +616,32 @@ function mostraNascondi(fine) {
     : tr('Manca già meno tempo: la bolla resta visibile.');
 }
 $('nascondi').onchange = $('nascondi-data').oninput = $('nascondi-giorni').oninput = () => mostraNascondi(Number($('riga-nascondi').dataset.fine));
+
+// Si ripete solo ciò che ha una scadenza
+let giornoRipeti = null;  // giorno del mese in cui cade: si conserva se la scadenza non cambia
+const nomiUnita = () => {
+  const n = Number($('ripeti-ogni').value);
+  for (const o of $('ripeti-unita').options) o.textContent = tr(UNITA[o.value][n === 1 ? 'uno' : 'tanti'], { n });
+};
+$('ripeti-unita').append(...Object.keys(UNITA).map(value => crea('option', { value })));
+function leggiRipeti(fine) {
+  return {
+    ogni: Number($('ripeti-ogni').value), unita: $('ripeti-unita').value, prima: Number($('ripeti-prima').value),
+    giorno: !urgenzaCambiata && giornoRipeti || new Date(fine).getDate()
+  };
+}
+function mostraRipeti(fine) {
+  const si = !!fine && $('ripeti').checked;
+  $('riga-ripeti').hidden = !fine;
+  $('riga-ripeti').dataset.fine = fine ?? '';
+  $('come-ripete').hidden = $('ripeti-riappare').hidden = $('ripeti-ogni').disabled = $('ripeti-prima').disabled = !si;
+  nomiUnita();
+  $('ripeti-nota').textContent = si && $('ripeti-ogni').checkValidity()
+    ? tr('Quando la completi, la prossima scadenza sarà {data}', { data: dataLunga.format(prossima(fine, leggiRipeti(fine))) }) : '';
+}
+const ridisegnaRipeti = () => mostraRipeti(Number($('riga-ripeti').dataset.fine) || null);
+$('ripeti').onchange = $('ripeti-ogni').oninput = $('ripeti-prima').oninput = ridisegnaRipeti;
+$('ripeti-unita').onchange = () => { $('ripeti-prima').value = UNITA[$('ripeti-unita').value].prima; ridisegnaRipeti(); };
 
 $('urgenza').onchange = $('urgenza-data').oninput = $('urgenza-mese').onchange = $('urgenza-giorni').oninput = () => {
   urgenzaCambiata = true;
@@ -663,6 +734,7 @@ function apriScheda(id = null) {
   $('elimina').hidden = !a;
   $('invia-a').hidden = !a || !Sincro.possibile;
   $('testo').value = a ? a.testo : '';
+  $('descrizione').value = a?.descrizione ?? '';
   $('testo').setCustomValidity('');
   document.querySelector(`[name="peso"][value="${a ? a.peso : 2}"]`).checked = true;
   disegnaSceltaCategoria($('scelta-categoria'), scelta);
@@ -683,6 +755,12 @@ function apriScheda(id = null) {
   $('nascondi-data').min = scritta(new Date(Date.now() + GIORNO));
   $('nascondi-data').value = ancora && fino ? scritta(new Date(fino)) : '';
   $('nascondi-giorni').value = a?.nascondi ?? 3;
+  const r = a?.ripeti;
+  $('ripeti').checked = !!r;
+  $('ripeti-ogni').value = r?.ogni ?? 1;
+  $('ripeti-unita').value = r?.unita ?? 'mesi';
+  $('ripeti-prima').value = r?.prima ?? UNITA.mesi.prima;
+  giornoRipeti = r?.giorno ?? null;
   $('inviata-a').hidden = !a?.inviata;
   if (a?.inviata) $('inviata-a').textContent = tr('Inviata a {nome}', { nome: a.inviata.map(x => x.nome).join(', ') });
   urgenzaCambiata = !a;
@@ -697,6 +775,8 @@ function apriScheda(id = null) {
 function aggiornaAttivita(a, campi) {
   delete a.nascondi;  // ci sono solo quando servono
   delete a.nascostaFino;
+  delete a.descrizione;
+  delete a.ripeti;
   Object.assign(a, campi);
 }
 
@@ -712,6 +792,8 @@ function leggiScheda() {
   aggiungiPasso();  // anche quello scritto ma non ancora aggiunto
   const passi = bozza.map(p => ({ ...p, testo: p.testo.trim() })).filter(p => p.testo);
   const campi = { passi, testo, peso: Number(dati.get('peso')), categoria: dati.get('categoria') };
+  const descrizione = $('descrizione').value.trim();
+  if (descrizione) campi.descrizione = descrizione;
   campi.urgenza = urgenzaCambiata ? leggiUrgenza() : trova(inModifica)?.urgenza ?? null;
   if (!$('riga-nascondi').hidden && $('nascondi').checked) {
     if (campi.urgenza?.scadenza) campi.nascondi = Number($('nascondi-giorni').value);
@@ -720,6 +802,7 @@ function leggiScheda() {
       campi.nascostaFino = giorno ? new Date(anno, mese - 1, giorno).getTime() : 0;
     }
   }
+  if (!$('riga-ripeti').hidden && $('ripeti').checked && campi.urgenza?.scadenza) campi.ripeti = leggiRipeti(campi.urgenza.scadenza);
   return campi;
 }
 
@@ -779,6 +862,9 @@ function controllaAttivita(a) {
   const u = a.urgenza, conosciuta = u && Object.hasOwn(URGENZE, u.tipo) && (!URGENZE[u.tipo].scadenza || dataValida(u.scadenza) !== null);
   const inviata = (Array.isArray(a.inviata) ? a.inviata : []).filter(x => testoValido(x?.id, 9) && testoValido(x.nome, 30))
     .map(x => ({ id: testoValido(x.id, 9), nome: testoValido(x.nome, 30), quando: dataValida(x.quando) }));
+  const r = a.ripeti, tra = (x, massimo) => Number.isInteger(x) && x > 0 && x <= massimo;
+  const ripeti = conosciuta && dataValida(u.scadenza) !== null && tra(r?.ogni, 99) && Object.hasOwn(UNITA, r.unita) && tra(r.prima, 999) && tra(r.giorno, 31)
+    ? { ogni: r.ogni, unita: r.unita, giorno: r.giorno, prima: r.prima } : null;
   return {
     id: testoValido(a.id, 60),
     passi: (Array.isArray(a.passi) ? a.passi : []).filter(p => testoValido(p?.testo, 60))
@@ -791,6 +877,8 @@ function controllaAttivita(a) {
     completata: dataValida(a.completata),
     ...(Number.isInteger(a.nascondi) && a.nascondi > 0 && a.nascondi < 1000 && { nascondi: a.nascondi }),
     ...(dataValida(a.nascostaFino) !== null && { nascostaFino: a.nascostaFino }),
+    ...(testoValido(a.descrizione, 300) && { descrizione: testoValido(a.descrizione, 300) }),
+    ...(ripeti && { ripeti }),
     ...(inviata.length && { inviata })
   };
 }
@@ -1008,6 +1096,7 @@ function mostraRicevuta() {
   $('ricevuta-da').textContent = tr('{nome} ti ha mandato una bolla', { nome: nomeDi(ricevuta) });
   $('ricevuta-id').textContent = `ID ${ricevuta.da}`;
   $('ricevuta-testo').textContent = a.testo;
+  $('ricevuta-descrizione').textContent = a.descrizione ?? '';
   const fine = a.urgenza?.scadenza;
   $('ricevuta-urgenza').textContent = fine
     ? tr(fine < Date.now() ? 'Scaduta {data}' : 'Scade {data}', { data: dataLunga.format(fine) })
@@ -1022,7 +1111,7 @@ $('finestra-ricevuta').querySelector('form').onsubmit = e => {
   e.preventDefault();
   const m = ricevuta, categoria = new FormData(e.target).get('categoria');
   // Stesso id su tutti i dispositivi: accettata due volte, resta una sola
-  const { nascondi, nascostaFino, inviata, ...ricevuti } = m.attivita;
+  const { nascondi, nascostaFino, inviata, ripeti, ...ricevuti } = m.attivita;
   const nuova = { ...ricevuti, id: 'r' + m.id, categoria, creata: Date.now(), completata: null };
   suona();
   ultimaCategoria = categoria;
@@ -1113,6 +1202,75 @@ async function avviaDispositivi() {
 }
 addEventListener('hashchange', () => { if (location.hash.startsWith('#collega=')) location.reload(); });
 
+/* ---------- Guida e privacy ---------- */
+
+// Nei testi, tra parentesi quadre, ci sono i nomi dei tasti: si scrivono come li vede la persona
+const conTasti = testo => testo.split(/\[([^\]]+)\]/).map((parte, i) => i % 2 ? crea('strong', { textContent: tr(parte) }) : parte);
+
+function mostraGuida(privacy) {
+  const voci = (privacy ? PRIVACY : GUIDE)[LINGUA];
+  $('guida-titolo').textContent = privacy ? 'Privacy' : tr('Guida');
+  $('guida-inizio').textContent = privacy
+    ? tr('Aggiornata il {data}', { data: new Intl.DateTimeFormat(LOCALE, { dateStyle: 'long' }).format(PRIVACY_DEL) })
+    : tr('Tocca un argomento per aprirlo.');
+  $('guida-voci').replaceChildren(...voci.map(([titolo, testo], i) => {
+    const voce = crea('details', { open: i === 0 }, crea('summary', { textContent: titolo }),
+      ...testo.split('\n').map(riga => crea('p', {}, ...conTasti(riga))));
+    return voce;
+  }));
+  $('guida-contatto').hidden = !privacy;
+  $('guida-contatto').replaceChildren(tr('Per domande e richieste:') + ' ',
+    crea('a', { href: 'mailto:' + CONTATTO, textContent: CONTATTO }));
+  $('guida-altra').textContent = privacy ? tr('Guida') : 'Privacy';
+  $('guida-altra').onclick = () => mostraGuida(!privacy);
+  if (!$('finestra-guida').open) $('finestra-guida').showModal();
+  $('finestra-guida').scrollTop = 0;
+}
+$('aiuto').onclick = () => mostraGuida(false);
+
+// Il messaggio parte dal programma di posta della persona: l'app non lo riceve e non lo conserva
+$('contatti-email').textContent = CONTATTO;
+$('contatti').onclick = () => {
+  $('contatti-copia').textContent = tr('Copia');
+  $('finestra-contatti').showModal();
+};
+$('contatti-chiudi').onclick = () => $('finestra-contatti').close();
+$('contatti-copia').onclick = async () => {
+  try { await navigator.clipboard.writeText(CONTATTO); $('contatti-copia').textContent = tr('Copiato'); }
+  catch { getSelection().selectAllChildren($('contatti-email')); }  // almeno resta selezionato
+};
+const linkEmail = () => `mailto:${CONTATTO}?subject=${encodeURIComponent('Todubbles: ' + $('contatti-tema').value)}`
+  + `&body=${encodeURIComponent($('contatti-testo').value.trim().replace(/\r?\n/g, '\r\n'))}`;
+$('finestra-contatti').querySelector('form').onsubmit = e => {
+  e.preventDefault();
+  if ($('contatti-testo').value.trim()) location.href = linkEmail();  // la finestra resta aperta, se la posta non parte
+};
+// Indirizzo diretto dell'informativa: …/todubbles/#privacy
+const apriPrivacy = () => { if (location.hash === '#privacy') mostraGuida(true); };
+addEventListener('hashchange', apriPrivacy);
+$('finestra-guida').addEventListener('close', () => { if (location.hash === '#privacy') history.replaceState(null, '', location.pathname + location.search); });
+
+/* ---------- Impostazioni ---------- */
+
+$('lingua').append(
+  crea('option', { value: '', textContent: tr('Automatica ({lingua})', { lingua: NOMI_LINGUE[soloLingua(LOCALE_AUTOMATICO)] }) }),
+  ...Object.entries(NOMI_LINGUE).map(([value, textContent]) => crea('option', { value, textContent })));
+$('impostazioni').onclick = () => {
+  $('lingua').value = linguaScelta;
+  $('finestra-impostazioni').showModal();
+};
+$('impostazioni-chiudi').onclick = () => $('finestra-impostazioni').close();
+$('finestra-impostazioni').querySelector('form').onsubmit = e => {
+  e.preventDefault();
+  $('finestra-impostazioni').close();
+  const nuova = $('lingua').value;
+  if (nuova === linguaScelta) return;
+  try {
+    if (nuova) localStorage.setItem(CHIAVE_LINGUA, nuova); else localStorage.removeItem(CHIAVE_LINGUA);
+  } catch { avvisa(tr('La lingua non si può salvare in questo browser')); return; }
+  location.reload();  // i testi si traducono all'apertura
+};
+
 /* ---------- Viste ---------- */
 
 function disegna() {
@@ -1150,7 +1308,10 @@ addEventListener('visibilitychange', aggiorna);
 addEventListener('resize', () => { if (vista === 'cellule') disegnaCellule(); });
 
 mostra('cellule');
+apriPrivacy();
 avviaDispositivi().catch(console.error);
 
 // I testi si misurano di nuovo quando il carattere è arrivato
 document.fonts.load('16px "Cherry Bomb One"').then(disegna, () => {});
+// I caratteri delle altre scritture si caricano solo quando servono, anche a pagina già aperta
+document.fonts.addEventListener('loadingdone', () => { if (vista === 'cellule') disegnaCellule(); });

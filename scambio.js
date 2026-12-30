@@ -187,8 +187,8 @@ const Scambio = (() => {
       if (!privata) await attiva();
       ricorda({ nome: nomeMio });
       const messaggio = esa(crypto.getRandomValues(new Uint8Array(16)));
-      const { testo, peso, urgenza, passi } = attivita;
-      const contenuto = { nome: nomeMio, attivita: { testo, peso, urgenza, passi: passi.map(p => ({ testo: p.testo })) } };
+      const { testo, descrizione, peso, urgenza, passi } = attivita;
+      const contenuto = { nome: nomeMio, attivita: { testo, descrizione, peso, urgenza, passi: passi.map(p => ({ testo: p.testo })) } };
       await posta.spedisci(destinatario, messaggio, await chiudi(messaggio, destinatario, persona.p, contenuto));
       if (nomeSuo) this.annotaPersona(destinatario, nomeSuo);
     },
