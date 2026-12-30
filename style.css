@@ -294,6 +294,8 @@ main { flex: 1; display: flex; flex-direction: column; padding: 0 var(--margine)
 #contatti { --icona: url("icone/icona-mail.png"); }
 #aiuto { --icona: url("icone/icona-guida.png"); }
 #impostazioni { --icona: url("icone/icona-ingranaggio.png"); }
+#pro { position: absolute; top: 100%; inset-inline-end: 4px; white-space: nowrap; font-size: 11px; line-height: 1.3; -webkit-text-stroke: .3px; }
+#pro[aria-disabled] { opacity: .55; pointer-events: none; }
 #angolo button:hover::after { opacity: 1; }
 #contatti-email { overflow-wrap: anywhere; user-select: all; }
 #contatti-copia { min-height: 32px; padding: 0 6px; text-decoration: underline; }
@@ -361,7 +363,7 @@ textarea { width: 100%; padding: 12px 14px; border: 1.5px solid var(--inchiostro
 }
 .scelte input:checked + span { border-color: var(--inchiostro); box-shadow: inset 0 0 0 1.5px var(--inchiostro); }
 .scelte input:focus-visible + span { outline: 3px solid var(--inchiostro); outline-offset: 2px; }
-.scelte i { flex: none; width: var(--lato, 16px); height: var(--lato, 16px); background: var(--inchiostro); border-radius: 0 5px 0 5px; }
+.scelte i { flex: none; width: var(--lato, 16px); height: var(--lato, 16px); background: var(--inchiostro); border-radius: 50%; }
 #scelta-peso { display: grid; grid-template-columns: repeat(3, 1fr); }
 #scelta-peso span { justify-content: center; padding: 0 8px; }
 .riga-urgenza { display: flex; gap: 8px; }
@@ -435,6 +437,7 @@ nav #nuova span { display: block; translate: 0 -3.5px; }  /* in questo carattere
   #angolo { top: 6px; gap: 2px; }
   #angolo button { width: 26px; height: 24px; }
   #angolo button::before { inset: -6px -1px -16px; }
+  #pro { inset-inline-end: 0; font-size: 10px; }
   #lista-archivio div { flex-basis: 100%; }  /* i tasti vanno sotto il testo */
   :root { --margine: 12px; }
   nav { width: calc((100% - 2 * var(--margine)) / var(--stretto)); }

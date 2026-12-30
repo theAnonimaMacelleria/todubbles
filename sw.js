@@ -2,7 +2,7 @@
 
 // Fa funzionare Todubbles senza connessione.
 // Con la connessione si usa sempre la versione più recente; senza, l'ultima copia scaricata.
-const COPIA = 'todubbles-20';
+const COPIA = 'todubbles-22';
 const FILE = [
   './', 'style.css', 'testi.js', 'cellule.js', 'sincro.js', 'scambio.js', 'postino.js', 'guida.js', 'app.js', 'manifest.webmanifest',
   'librerie/qrcode.js', 'librerie/firebase-app.js', 'librerie/firebase-auth.js', 'librerie/firebase-firestore.js',

@@ -267,6 +267,7 @@ const TESTI = {
   'Copia': ['Copy', 'Copiar', 'Copier', 'Kopieren', 'Копировать', 'कॉपी करें', 'コピー', '复制', 'نسخ', 'نسخ'],
   'Prepara email': ['Prepare email', 'Preparar correo', 'Préparer l’e-mail', 'E-Mail vorbereiten', 'Подготовить письмо', 'ईमेल तैयार करें', 'メールを作成', '准备邮件', 'تجهيز الرسالة', 'وجّد الإيميل'],
   // Impostazioni
+  'Passa a Pro': ['Go Pro', 'Pásate a Pro', 'Passer à Pro', 'Zu Pro', 'Версия Pro', 'Pro पर जाएँ', 'Proにする', '升级到 Pro', 'نسخة Pro', 'دوز لـ Pro'],
   'Impostazioni': ['Settings', 'Ajustes', 'Réglages', 'Einstellungen', 'Настройки', 'सेटिंग', '設定', '设置', 'الإعدادات', 'الإعدادات'],
   'Lingua': ['Language', 'Idioma', 'Langue', 'Sprache', 'Язык', 'भाषा', '言語', '语言', 'اللغة', 'اللغة'],
   'Automatica ({lingua})': ['Automatic ({lingua})', 'Automático ({lingua})', 'Automatique ({lingua})', 'Automatisch ({lingua})', 'Автоматически ({lingua})', 'अपने-आप ({lingua})', '自動（{lingua}）', '自动（{lingua}）', 'تلقائي ({lingua})', 'أوتوماتيك ({lingua})'],
