@@ -6,6 +6,30 @@ const COLORI = {
   corallo: ['#ff8794', '#ffc067'], giallo: ['#ffd95a', '#ffb45e'], menta: ['#4fbf8e', '#a9d13a'], azzurro: ['#6da8fb', '#66d8fb'],
   lilla: ['#b08ff3', '#f391f2'], lime: ['#93c93c', '#dcd048'], rosa: ['#ff9cc8', '#ffb596'], sabbia: ['#e8bf92', '#ffe0a3']
 };
+// Colori simili: le bolle decorative dello stesso insieme stanno nella stessa membrana
+const SIMILI = [['corallo', 'rosa'], ['giallo', 'sabbia'], ['menta', 'lime'], ['azzurro'], ['lilla']];
+
+// Preset di colori per le categorie: chiavi di COLORI oppure colori qualunque
+const PALETTE = {
+  'Todubbles': ['azzurro', 'giallo', 'corallo', 'menta', 'lilla', 'rosa', 'lime', 'sabbia'],
+  'Tropicale': ['#f4715a', '#2a9d8f', '#f9b541', '#0b7f86', '#ef8f4c', '#7dbf8a'],
+  'Agrumi': ['#f0742a', '#f9b541', '#a9ba45', '#f46a55', '#e39a2d', '#7fa04a'],
+  'Corallo': ['#ea5a4a', '#79b3a4', '#f49b7c', '#1c7f7f', '#d9778a', '#5a9fb0'],
+  'Autunno': ['#b0562c', '#d8973a', '#7d7a3a', '#c8763f', '#8f4a3a', '#a68a4f'],
+  'Fiori di campo': ['#b8407a', '#b57fc6', '#f7b643', '#87935f', '#d97a9c', '#7f86c4'],
+  'Laguna': ['#4f80bf', '#5fb0b5', '#8db4dc', '#3a5fa0', '#6fa3a0', '#7a8fc9'],
+  'Galassia': ['#6b4a9b', '#d98fb5', '#4a4a9a', '#9a7fd0', '#b0609a', '#5f78c4']
+};
+// Preset di nomi per le categorie
+const NOMI = {
+  'Base': ['Lavoro', 'Casa', 'Personale'],
+  'Famiglia': ['Casa', 'Spesa', 'Bambini', 'Salute', 'Bollette', 'Tempo libero'],
+  'Studio': ['Lezioni', 'Compiti', 'Esami', 'Ricerche', 'Tempo libero'],
+  'Freelance': ['Clienti', 'Progetti', 'Preventivi', 'Fatture', 'Promozione'],
+  'Creatività': ['Idee', 'Bozze', 'In corso', 'Revisioni', 'Consegne'],
+  'Viaggio': ['Prenotazioni', 'Documenti', 'Bagagli', 'Da vedere', 'Spese']
+};
+const CATEGORIE_MAX = 16;  // le membrane distinte che si possono disegnare
 
 const $ = id => document.getElementById(id);
 const crea = (tag, proprieta = {}, ...figli) => {
@@ -17,12 +41,14 @@ const nuovoId = () => Date.now().toString(36) + Math.random().toString(36).slice
 
 /* ---------- Dati ---------- */
 
-// attività: { id, testo, peso: 1|2|4, categoria, urgenza: null|{ tipo, numero, scadenza }, creata, completata: null|data, passi: [{ id, testo, fatto }] }
+// attività: { id, testo, peso: 1|2|4, categoria, urgenza: null|{ tipo, numero, scadenza }, creata, completata: null|data, passi: [{ id, testo, fatto }],
+//   e, solo se servono: nascondi: giorni prima della scadenza in cui riappare;
+//   nascostaFino: per chi non ha scadenza, data in cui riappare o 0 se la si mostra a mano; inviata: [{ id, nome, quando }] }
 const statoIniziale = () => ({
   categorie: [
-    { id: 'lavoro', nome: 'Lavoro', colore: 'azzurro' },
-    { id: 'casa', nome: 'Casa', colore: 'giallo' },
-    { id: 'personale', nome: 'Personale', colore: 'corallo' }
+    { id: 'lavoro', nome: tr('Lavoro'), colore: 'azzurro' },
+    { id: 'casa', nome: tr('Casa'), colore: 'giallo' },
+    { id: 'personale', nome: tr('Personale'), colore: 'corallo' }
   ],
   attivita: []
 });
@@ -47,7 +73,23 @@ let vista = 'cellule';
 
 const passiDi = a => a.passi ?? [];  // le attività più vecchie non li hanno
 const categoriaDi = a => stato.categorie.find(c => c.id === a.categoria) ?? stato.categorie[0];
-const tinte = categoria => COLORI[categoria.colore] ?? COLORI.sabbia;
+const COLORE_LIBERO = /^#[0-9a-f]{6}$/;
+const tinte = categoria => COLORI[categoria.colore] ?? (COLORE_LIBERO.test(categoria.colore) ? sfuma(categoria.colore) : COLORI.sabbia);
+const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+
+// Da un colore scelto liberamente ricava la seconda tinta: più luminosa, spostata verso il giallo, il ciano o il rosa
+function sfuma(colore) {
+  const [r, g, b] = rgb(colore).map(v => v / 255), max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  const l = (max + min) / 2, s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  let h = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h *= 60;
+  const verso = h < 45 || h >= 330 ? 26 : h < 75 ? -10 : h < 170 ? -26 : h < 240 ? -20 : 28;
+  const h2 = (h + verso + 360) % 360, l2 = Math.min(0.92, l + 0.07), k = n => (n + h2 / 30) % 12, a = s * Math.min(l2, 1 - l2);
+  const canale = n => Math.round(255 * (l2 - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)))).toString(16).padStart(2, '0');
+  return [colore, '#' + canale(0) + canale(8) + canale(4)];
+}
+// Su un colore scelto molto chiaro il testo diventa scuro
+const chiara = c => COLORE_LIBERO.test(c.colore) && rgb(c.colore).reduce((t, v, i) => t + v * [.299, .587, .114][i], 0) > 190;
 function colora(el, categoria) {
   el.classList.add('colorato');
   el.style.setProperty('--sfumatura', `linear-gradient(${tinte(categoria)})`);
@@ -56,22 +98,24 @@ function colora(el, categoria) {
 /* ---------- Urgenza ---------- */
 
 const ORA = 3600e3, GIORNO = 24 * ORA;
-const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+const nomeMese = new Intl.DateTimeFormat(LOCALE, { month: 'long' });
+const MESI = Array.from({ length: 12 }, (_, m) => nomeMese.format(new Date(2026, m, 1)));
 const fineMese = (anno, mese) => new Date(anno, mese + 1, 1).getTime() - 1;
 
 // scadenza(adesso, numero): fino a quando c'è tempo. Senza scadenza l'urgenza non cambia mai
 const URGENZE = {
-  super: { nome: 'Super urgente' },
-  h8: { nome: 'Entro 8h', scadenza: d => d.getTime() + 8 * ORA },
-  h12: { nome: 'Entro 12h', scadenza: d => d.getTime() + 12 * ORA },
-  h24: { nome: 'Entro 24h', scadenza: d => d.getTime() + 24 * ORA },
-  giorni: { nome: 'Entro x giorni', scadenza: (d, x) => d.getTime() + x * GIORNO },
-  settimana: { nome: 'Entro la settimana', scadenza: d => new Date(d.getFullYear(), d.getMonth(), d.getDate() + (7 - d.getDay()) % 7 + 1).getTime() - 1 },
-  mese: { nome: 'Entro il mese', scadenza: d => fineMese(d.getFullYear(), d.getMonth()) },
+  super: { nome: tr('Super urgente') },
+  h8: { nome: tr('Entro 8h'), scadenza: d => d.getTime() + 8 * ORA },
+  h12: { nome: tr('Entro 12h'), scadenza: d => d.getTime() + 12 * ORA },
+  h24: { nome: tr('Entro 24h'), scadenza: d => d.getTime() + 24 * ORA },
+  giorni: { nome: tr('Entro x giorni'), scadenza: (d, x) => d.getTime() + x * GIORNO },
+  giorno: { nome: tr('Entro il giorno…'), scadenza: (d, fine) => fine },
+  settimana: { nome: tr('Entro la settimana'), scadenza: d => new Date(d.getFullYear(), d.getMonth(), d.getDate() + (7 - d.getDay()) % 7 + 1).getTime() - 1 },
+  mese: { nome: tr('Entro il mese'), scadenza: d => fineMese(d.getFullYear(), d.getMonth()) },
   // Un mese già passato è quello dell'anno prossimo
-  meseScelto: { nome: 'Entro il mese di…', scadenza: (d, m) => fineMese(d.getFullYear() + (m < d.getMonth() ? 1 : 0), m) },
-  anno: { nome: "Entro l'anno", scadenza: d => fineMese(d.getFullYear(), 11) },
-  poi: { nome: 'Prima o poi' }
+  meseScelto: { nome: tr('Entro il mese di…'), scadenza: (d, m) => fineMese(d.getFullYear() + (m < d.getMonth() ? 1 : 0), m) },
+  anno: { nome: tr("Entro l'anno"), scadenza: d => fineMese(d.getFullYear(), 11) },
+  poi: { nome: tr('Prima o poi') }
 };
 
 // Da 0 (prima o poi) a 1 (super urgente). Cresce da sola man mano che la scadenza si avvicina
@@ -88,15 +132,21 @@ function livello({ urgenza }) {
 }
 const scaduta = a => !!a.urgenza?.scadenza && a.urgenza.scadenza < Date.now();
 
+// Una bolla può restare nascosta fino a qualche giorno prima della scadenza
+// Chi non ha scadenza si nasconde a mano, fino a una data o finché non la si mostra
+const riappare = a => a.urgenza?.scadenza ? (a.nascondi ? a.urgenza.scadenza - a.nascondi * GIORNO : 0)
+  : a.urgenza?.tipo === 'super' || a.nascostaFino === undefined ? 0 : a.nascostaFino || Infinity;
+const nascosta = a => !a.completata && riappare(a) > Date.now();
+
 // Il tempo che resta, scritto nella bolla
 function timer(a) {
   if (!a?.urgenza?.scadenza) return '';
-  if (scaduta(a)) return 'Scaduta';
+  if (scaduta(a)) return tr('Scaduta');
   const secondi = Math.floor((a.urgenza.scadenza - Date.now()) / 1000);
   const due = n => String(n).padStart(2, '0');
   const giorni = Math.floor(secondi / 86400), ore = Math.floor(secondi / 3600) % 24;
-  if (giorni >= 30) return `${giorni}g`;
-  if (giorni) return `${giorni}g ${ore}h`;
+  if (giorni >= 30) return tr('{n}g', { n: giorni });
+  if (giorni) return `${tr('{n}g', { n: giorni })} ${ore}h`;
   return `${ore}:${due(Math.floor(secondi / 60) % 60)}:${due(secondi % 60)}`;
 }
 
@@ -109,7 +159,7 @@ function modifica(azione, messaggio) {
   azione();
   const salvato = salva();
   disegna();
-  if (!salvato) avvisa('Il browser non permette di salvare: le modifiche andranno perse.');
+  if (!salvato) avvisa(tr('Il browser non permette di salvare: le modifiche andranno perse.'));
   else if (messaggio) avvisa(messaggio, () => {
     stato = JSON.parse(prima);
     salva();
@@ -121,6 +171,7 @@ function modifica(azione, messaggio) {
 function salva() {
   try {
     localStorage.setItem(CHIAVE, JSON.stringify(stato));
+    Sincro.annota();
     return true;
   } catch {
     return false;
@@ -142,7 +193,7 @@ function nascondiAvviso() {
   clearTimeout(timerAvviso);
   $('avviso').replaceChildren();
 }
-function avvisa(messaggio, azione, etichetta = 'Annulla') {
+function avvisa(messaggio, azione, etichetta = tr('Annulla azione')) {
   nascondiAvviso();
   $('avviso').append(crea('span', { textContent: messaggio }));
   if (azione) $('avviso').append(crea('button', {
@@ -155,26 +206,36 @@ function avvisa(messaggio, azione, etichetta = 'Annulla') {
 
 /* ---------- Cellule ---------- */
 
+let tutteNascoste = false;
 function disegnaCellule() {
   filtroCategorie.disegna();
   filtroUrgenze.disegna();
   // In ordine di categoria, lo stesso del menu
-  const aperte = stato.categorie.filter(c => filtroCategorie.passa(c.id)).flatMap(c =>
-    stato.attivita.filter(a => !a.completata && categoriaDi(a) === c && filtroUrgenze.passa(tipoUrgenza(a))));
-  const nascoste = !aperte.length && stato.attivita.some(a => !a.completata);
+  const daFare = stato.attivita.filter(a => !a.completata), scelte = filtroCategorie.scelte();
+  const passa = a => nascosta(a)
+    ? scelte.has(NASCOSTE)
+    : !scelte.size || scelte.has(categoriaDi(a).id) || scelte.has(INVIATE) && !!a.inviata;
+  const aperte = stato.categorie.flatMap(c =>
+    daFare.filter(a => categoriaDi(a) === c && passa(a) && filtroUrgenze.passa(tipoUrgenza(a))));
+  const nascoste = !aperte.length && daFare.length > 0;
+  tutteNascoste = nascoste && daFare.every(nascosta);
   $('vuoto').hidden = aperte.length > 0;
-  $('vuoto-testo').textContent = nascoste
-    ? 'Con i filtri scelti non ci sono attività.'
-    : 'Ogni attività diventa una bolla: più è importante e urgente, più è grande.';
+  $('vuoto-testo').textContent = tutteNascoste
+    ? tr('Le tue bolle sono tutte nascoste.')
+    : nascoste
+    ? tr('Con i filtri scelti non ci sono attività.')
+    : tr('Ogni attività diventa una bolla: più è importante e urgente, più è grande.');
   $('prima').hidden = nascoste;
   $('vedi-tutte').hidden = !nascoste;
+  $('vedi-tutte').textContent = tutteNascoste ? tr('Mostra le bolle nascoste') : tr('Mostra tutte le attività');
 
   Cellule.disponi(aperte.map(a => {
     const c = categoriaDi(a);
     // Con dei passi la bolla cresce, per contenerli
     const peso = a.peso * ingrandisce(a) + Math.min(7, passiDi(a).length * 1.3);
-    return { urgenza: livello(a), luce: a.urgenza?.tipo === 'super', timer: timer(a), id: a.id, testo: a.testo, peso, passi: passiDi(a), colori: tinte(c), gruppo: c.id };
-  }), { apri: apriScheda, completa, spunta });
+    return { chiara: chiara(c), urgenza: livello(a), luce: a.urgenza?.tipo === 'super', timer: timer(a), id: a.id, testo: a.testo, peso, passi: passiDi(a), colori: tinte(c), gruppo: c.id };
+  }), { apri: apriScheda, completa, spunta, aperte: daFare.length,
+    colori: Object.entries(COLORI).map(([nome, tinte]) => ({ tinte, famiglia: SIMILI.findIndex(s => s.includes(nome)) })) });
 }
 
 /* ---------- Filtri ---------- */
@@ -204,12 +265,17 @@ function creaFiltro({ id, chiave, nome, tutte, voci }) {
 
   return {
     passa,
+    scegli,
+    scelte: () => new Set(attive().map(v => v.id)),
     azzera: () => scegli([]),
     // Un'attività appena salvata o ripristinata deve vedersi, anche se era filtrata
     rendiVisibile(valore) { if (!passa(valore)) scegli([...scelte, valore]); },
     disegna() {
       const ora = attive();
-      scritta.textContent = ora.length ? ora.map(v => v.nome).join(', ') : nome;
+      // Il titolo resta fisso; un puntino dice che il filtro è attivo
+      scritta.textContent = nome;
+      menu.classList.toggle('attivo', ora.length > 0);
+      scritta.parentElement.title = ora.map(v => v.nome).join(', ');
       const riga = (valore, testo, segnata, valori, ...pallino) => crea('label', {},
         crea('input', { type: 'checkbox', value: valore, checked: segnata, onchange: () => { scegli(valori); disegnaCellule(); } }),
         ...pallino, testo);
@@ -225,16 +291,25 @@ function creaFiltro({ id, chiave, nome, tutte, voci }) {
   };
 }
 
+// Nel menu delle categorie, dopo quelle vere: raccolgono attività di qualunque categoria
+const INVIATE = '*inviate', NASCOSTE = '*nascoste';
+function voceSpeciale(id, nome, quali) {
+  const n = stato.attivita.filter(a => !a.completata && quali(a)).length;
+  return { id, nome: n ? `${nome} (${n})` : nome, pallino: () => crea('i', { className: 'speciale' }) };
+}
+
 const filtroCategorie = creaFiltro({
-  id: 'filtro-categorie', chiave: CHIAVE + '-filtro', nome: 'Categorie', tutte: 'Tutte le categorie',
-  voci: () => stato.categorie.map(c => ({
-    id: c.id, nome: c.nome, pallino: () => { const p = crea('i'); colora(p, c); return p; }
-  }))
+  id: 'filtro-categorie', chiave: CHIAVE + '-filtro', nome: tr('Categorie'), tutte: tr('Tutte le categorie'),
+  voci: () => [
+    ...stato.categorie.map(c => ({ id: c.id, nome: c.nome, pallino: () => { const p = crea('i'); colora(p, c); return p; } })),
+    voceSpeciale(INVIATE, tr('Attività inviate'), a => a.inviata),
+    voceSpeciale(NASCOSTE, tr('Nascoste'), nascosta)
+  ]
 });
 
 // I pallini mostrano come l'urgenza spegne o accende un colore
 const vociUrgenze = Object.entries(URGENZE).map(([id, { nome, scadenza }]) => {
-  const forza = id === 'super' ? 1 : id === 'giorni' || id === 'meseScelto' ? null : scadenza ? livelloTra(
+  const forza = id === 'super' ? 1 : id === 'giorni' || id === 'giorno' || id === 'meseScelto' ? null : scadenza ? livelloTra(
     { h8: 8, h12: 12, h24: 24, settimana: 168, mese: 720, anno: 8760 }[id] * ORA) : 0;
   return { id, nome, pallino: () => {
     const p = crea('i', { className: id === 'super' ? 'luce' : '' });
@@ -242,19 +317,19 @@ const vociUrgenze = Object.entries(URGENZE).map(([id, { nome, scadenza }]) => {
     return p;
   } };
 });
-vociUrgenze.unshift({ id: 'scaduta', nome: 'Scaduta', pallino: () => {
+vociUrgenze.unshift({ id: 'scaduta', nome: tr('Scaduta'), pallino: () => {
   const p = crea('i');
   p.style.background = '#b3261e';
   return p;
 } });
-const senzaUrgenza = { id: 'nessuna', nome: 'Senza urgenza', pallino: () => crea('i') };
+const senzaUrgenza = { id: 'nessuna', nome: tr('Senza priorità'), pallino: () => crea('i') };
 const filtroUrgenze = creaFiltro({
-  id: 'filtro-urgenze', chiave: CHIAVE + '-filtro-urgenze', nome: 'Urgenze', tutte: 'Tutte le urgenze',
+  id: 'filtro-urgenze', chiave: CHIAVE + '-filtro-urgenze', nome: tr('Priorità'), tutte: tr('Tutte le priorità'),
   // Le attività create prima che esistesse l'urgenza non ne hanno una
   voci: () => stato.attivita.some(a => !a.completata && !a.urgenza) ? [...vociUrgenze, senzaUrgenza] : vociUrgenze
 });
 
-$('vedi-tutte').onclick = () => { filtroCategorie.azzera(); filtroUrgenze.azzera(); disegnaCellule(); };
+$('vedi-tutte').onclick = () => { filtroCategorie.scegli(tutteNascoste ? [NASCOSTE] : []); filtroUrgenze.azzera(); disegnaCellule(); };
 
 /* ---------- Archivio ---------- */
 
@@ -262,22 +337,22 @@ function disegnaArchivio() {
   const fatte = stato.attivita.filter(a => a.completata).sort((a, b) => b.completata - a.completata);
   $('archivio-vuoto').hidden = fatte.length > 0;
   $('svuota').hidden = !fatte.length;
-  const data = new Intl.DateTimeFormat('it', { day: 'numeric', month: 'long', year: 'numeric' });
+  const data = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
   $('lista-archivio').replaceChildren(...fatte.map(a => {
     const riga = crea('li', {},
       crea('div', {},
         crea('strong', { textContent: a.testo }),
-        crea('small', { textContent: `${categoriaDi(a).nome}, ${data.format(a.completata)}${passiDi(a).length ? `, passi fatti: ${passiDi(a).filter(p => p.fatto).length} di ${passiDi(a).length}` : ''}` })),
+        crea('small', { textContent: `${categoriaDi(a).nome}, ${data.format(a.completata)}${passiDi(a).length ? `, ${tr('step fatti: {n} di {m}', { n: passiDi(a).filter(p => p.fatto).length, m: passiDi(a).length })}` : ''}` })),
       crea('button', {
-        type: 'button', className: 'testo', textContent: 'Ripristina',
+        type: 'button', className: 'testo', textContent: tr('Ripristina'),
         onclick: () => {
           filtroCategorie.rendiVisibile(categoriaDi(a).id);
           filtroUrgenze.rendiVisibile(tipoUrgenza(a));
-          modifica(() => { trova(a.id).completata = null; }, 'Attività ripristinata');
+          modifica(() => { trova(a.id).completata = null; }, tr('Attività ripristinata'));
         }
       }),
       crea('button', {
-        type: 'button', className: 'testo', textContent: 'Elimina',
+        type: 'button', className: 'testo', textContent: tr('Elimina'),
         onclick: () => eliminaAttivita(a.id)
       }));
     colora(riga, categoriaDi(a));
@@ -287,14 +362,14 @@ function disegnaArchivio() {
 
 $('svuota').onclick = () => modifica(() => {
   stato.attivita = stato.attivita.filter(a => !a.completata);
-}, 'Archivio svuotato');
+}, tr('Archivio svuotato'));
 
 /* ---------- Categorie ---------- */
 
 function disegnaCategorie() {
   $('lista-categorie').replaceChildren(...stato.categorie.map(c => {
     const nome = crea('input', { type: 'text', value: c.nome, maxLength: 30 });
-    nome.setAttribute('aria-label', 'Nome della categoria');
+    nome.setAttribute('aria-label', tr('Nome della categoria'));
     nome.onchange = () => {
       const valore = nome.value.trim();
       if (!valore) nome.value = c.nome;
@@ -310,22 +385,86 @@ function disegnaCategorie() {
           document.querySelector(`[name="colore-${c.id}"]:checked`).focus();
         }
       });
-      radio.setAttribute('aria-label', chiave);
+      radio.setAttribute('aria-label', tr(chiave));
       const campione = crea('span');
       colora(campione, { colore: chiave });
       return crea('label', {}, radio, campione);
     }));
+    // L'ultimo cerchio apre la tavola dei colori
+    const libero = COLORE_LIBERO.test(c.colore), tavola = crea('input', { type: 'color', value: libero ? c.colore : tinte(c)[0] });
+    tavola.setAttribute('aria-label', tr('Scegli un altro colore'));
+    tavola.onchange = () => modifica(() => { stato.categorie.find(x => x.id === c.id).colore = tavola.value.toLowerCase(); });
+    const cerchio = crea('span');
+    if (libero) colora(cerchio, c);
+    colori.append(crea('label', { className: 'tavola' + (libero ? ' scelta' : ''), title: tr('Scegli un altro colore') }, tavola, cerchio));
     colori.setAttribute('role', 'radiogroup');
-    colori.setAttribute('aria-label', `Colore di ${c.nome}`);
+    colori.setAttribute('aria-label', tr('Colore di {nome}', { nome: c.nome }));
 
     const riga = crea('li', {}, nome);
     if (stato.categorie.length > 1) riga.append(crea('button', {
-      type: 'button', className: 'testo', textContent: 'Elimina', onclick: () => eliminaCategoria(c)
+      type: 'button', className: 'testo', textContent: tr('Elimina'), onclick: () => eliminaCategoria(c)
     }));
     riga.append(colori);
     return riga;
   }));
 }
+
+$('palette').append(...Object.entries(PALETTE).map(([nome, colori]) => crea('button', {
+  type: 'button', className: 'preset', onclick: () => usaColori(colori)
+}, crea('span', { className: 'strisce' }, ...colori.slice(0, 6).map(colore => {
+  const i = crea('i');
+  colora(i, { colore });
+  return i;
+})), tr(nome))));
+$('nomi-pronti').append(...Object.entries(NOMI).map(([nome, voci]) => crea('button', {
+  type: 'button', className: 'preset', onclick: () => usaNomi(voci.map(v => ({ nome: tr(v) })))
+}, crea('strong', { textContent: tr(nome) }), crea('small', { textContent: voci.map(v => tr(v)).join(', ') }))));
+
+function usaColori(colori) {
+  modifica(() => stato.categorie.forEach((c, i) => { c.colore = colori[i % colori.length]; }), tr('Colori applicati'));
+}
+
+const coloreNuovo = usati => Object.keys(COLORI).find(k => !usati.includes(k)) ?? Object.keys(COLORI)[usati.length % 8];
+
+// voci: [{ nome, colore? }]. Le categorie con delle attività, anche in archivio, non si toccano
+function usaNomi(voci) {
+  const uguale = (a, b) => a.toLocaleLowerCase() === b.toLocaleLowerCase();
+  const restano = stato.categorie.filter(c => stato.attivita.some(a => categoriaDi(a) === c) || voci.some(v => uguale(v.nome, c.nome)));
+  const mancano = voci.filter((v, i) => !restano.some(c => uguale(c.nome, v.nome)) && voci.findIndex(x => uguale(x.nome, v.nome)) === i)
+    .slice(0, Math.max(0, CATEGORIE_MAX - restano.length));
+  if (!mancano.length && restano.length === stato.categorie.length) { avvisa(tr('Queste categorie ci sono già.')); return; }
+  modifica(() => {
+    stato.categorie = restano;
+    for (const v of mancano) stato.categorie.push({ id: nuovoId(), nome: v.nome, colore: v.colore ?? coloreNuovo(stato.categorie.map(c => c.colore)) });
+  }, tr('Categorie aggiornate'));
+}
+
+// Un file di testo scelto dalla persona, o null se è troppo grande per essere un preset
+function scegliFile(tasto, campo, usa) {
+  $(tasto).onclick = () => $(campo).click();
+  $(campo).onchange = async () => {
+    const file = $(campo).files[0];
+    $(campo).value = '';
+    if (file) usa(file.size < 200000 ? await file.text() : '');
+  };
+}
+scegliFile('carica-colori', 'file-colori', testo => {
+  // Con o senza #: i siti di palette esportano in tutti e due i modi
+  const trova = re => [...new Set([...testo.matchAll(re)].map(m => '#' + m[1].toLowerCase()))].slice(0, CATEGORIE_MAX);
+  let colori = trova(/#([0-9a-f]{6})\b/gi);
+  if (!colori.length) colori = trova(/\b([0-9a-f]{6})\b/gi);
+  if (colori.length) usaColori(colori);
+  else avvisa(tr('In questo file non ci sono codici di colori.'));
+});
+scegliFile('carica-nomi', 'file-nomi', testo => {
+  const voci = /[\0\uFFFD]/.test(testo) ? [] : testo.split(/\r?\n/).slice(0, 200).map(riga => {
+    const colore = riga.match(/#[0-9a-f]{6}\b/i)?.[0].toLowerCase();
+    const nome = riga.replace(/#[0-9a-f]{6}\b/i, '').replace(/^[\s"'\-•*]+|[\s"',;:]+$/g, '').slice(0, 30).trim();
+    return { nome, ...(colore && { colore }) };
+  }).filter(v => v.nome).slice(0, CATEGORIE_MAX);
+  if (voci.length) usaNomi(voci);
+  else avvisa(tr('In questo file non ci sono nomi.'));
+});
 
 function eliminaCategoria(c) {
   const destinazione = stato.categorie.find(x => x.id !== c.id);
@@ -333,13 +472,12 @@ function eliminaCategoria(c) {
   modifica(() => {
     stato.categorie = stato.categorie.filter(x => x.id !== c.id);
     for (const a of stato.attivita) if (a.categoria === c.id) a.categoria = destinazione.id;
-  }, spostate ? `Categoria eliminata, attività spostate in ${destinazione.nome}` : 'Categoria eliminata');
+  }, spostate ? tr('Categoria eliminata, attività spostate in {nome}', { nome: destinazione.nome }) : tr('Categoria eliminata'));
 }
 
 $('nuova-categoria').onclick = () => {
-  const usati = stato.categorie.map(c => c.colore);
-  const colore = Object.keys(COLORI).find(k => !usati.includes(k)) ?? 'sabbia';
-  modifica(() => stato.categorie.push({ id: nuovoId(), nome: 'Nuova categoria', colore }));
+  const colore = coloreNuovo(stato.categorie.map(c => c.colore));
+  modifica(() => stato.categorie.push({ id: nuovoId(), nome: tr('Nuova categoria'), colore }));
   const nome = $('lista-categorie').lastChild.querySelector('input');
   nome.focus();
   nome.select();
@@ -349,19 +487,42 @@ $('nuova-categoria').onclick = () => {
 
 const trova = id => stato.attivita.find(a => a.id === id);
 
+// Il suono di quando una bolla nasce o viene completata.
+// Si scarica subito e si tiene pronto, così parte senza ritardo
+const SUONO = 'audio/Audio_bolla.mp3';
+const INIZIO_SUONO = 0.13;  // secondi: prima, nel file, c'è silenzio
+const datiSuono = location.protocol === 'file:' ? Promise.reject() : fetch(SUONO).then(r => r.ok ? r.arrayBuffer() : Promise.reject());
+datiSuono.catch(() => {});
+let audio = null, suonoPronto = null;
+async function suona() {
+  try {
+    // Il contesto si può creare solo durante un clic
+    audio ??= new AudioContext();
+    if (audio.state !== 'running') audio.resume();
+    suonoPronto ??= await audio.decodeAudioData((await datiSuono).slice(0));
+    const fonte = audio.createBufferSource();
+    fonte.buffer = suonoPronto;
+    fonte.connect(audio.destination);
+    fonte.start(0, INIZIO_SUONO);
+  } catch {
+    new Audio(SUONO).play().catch(() => {});  // aperta con doppio clic sul file
+  }
+}
+
 function spunta(id, idPasso) {
   modifica(() => {
     const passo = trova(id).passi.find(p => p.id === idPasso);
     passo.fatto = !passo.fatto;
   });
-  if (trova(id).passi.every(p => p.fatto)) avvisa('Tutti i passi sono fatti.', () => completa(id), 'Completa attività');
+  if (trova(id).passi.every(p => p.fatto)) avvisa(tr('Tutti gli step sono fatti.'), () => completa(id), tr('Completa attività'));
 }
 
 function completa(id) {
-  modifica(() => { trova(id).completata = Date.now(); }, 'Fatto!');
+  suona();
+  modifica(() => { trova(id).completata = Date.now(); }, tr('Fatto!'));
 }
 function eliminaAttivita(id) {
-  modifica(() => { stato.attivita = stato.attivita.filter(a => a.id !== id); }, 'Attività eliminata');
+  modifica(() => { stato.attivita = stato.attivita.filter(a => a.id !== id); }, tr('Attività eliminata'));
 }
 
 let bozza = [];           // passi nella scheda aperta, salvati solo alla conferma
@@ -374,22 +535,44 @@ let urgenzaCambiata = false;  // se non la si tocca, la scadenza resta quella di
 function leggiUrgenza() {
   const tipo = $('urgenza').value;
   if (!tipo) return null;
-  if (tipo === 'scaduta') return trova(inModifica).urgenza;
-  const numero = tipo === 'giorni' ? Number($('urgenza-giorni').value) : tipo === 'meseScelto' ? Number($('urgenza-mese').value) : null;
+  if (tipo === 'scaduta') return trova(inModifica)?.urgenza ?? null;
+  const [anno, mese, giorno] = $('urgenza-data').value.split('-').map(Number);
+  const numero = tipo === 'giorni' ? Number($('urgenza-giorni').value)
+    : tipo === 'meseScelto' ? Number($('urgenza-mese').value)
+    : tipo === 'giorno' && giorno ? new Date(anno, mese - 1, giorno + 1).getTime() - 1 : null;
   return { tipo, numero, scadenza: URGENZE[tipo].scadenza?.(new Date(), numero) ?? null };
 }
 
+const dataLunga = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 function mostraUrgenza(urgenza) {
   const tipo = $('urgenza').value;
   $('urgenza-giorni').hidden = $('urgenza-giorni').disabled = tipo !== 'giorni';
+  $('urgenza-data').hidden = $('urgenza-data').disabled = tipo !== 'giorno';
   $('urgenza-mese').hidden = tipo !== 'meseScelto';
   const fine = urgenza?.scadenza;
-  const data = new Intl.DateTimeFormat('it', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  const valida = fine && $('urgenza-giorni').checkValidity();
-  $('scadenza').textContent = valida ? `${fine < Date.now() ? 'Scaduta' : 'Scade'} ${data.format(fine)}` : '';
+  const valida = fine && $('urgenza-giorni').checkValidity() && $('urgenza-data').checkValidity();
+  $('scadenza').textContent = valida ? tr(fine < Date.now() ? 'Scaduta {data}' : 'Scade {data}', { data: dataLunga.format(fine) }) : '';
+  mostraNascondi(valida ? fine : null);
 }
 
-$('urgenza').onchange = $('urgenza-mese').onchange = $('urgenza-giorni').oninput = () => {
+// Con una scadenza si nasconde fino a qualche giorno prima, se manca più di un giorno; senza, a mano
+function mostraNascondi(fine) {
+  const aMano = ['poi', ''].includes($('urgenza').value);
+  const possibile = aMano || fine > Date.now() + GIORNO, si = possibile && $('nascondi').checked;
+  $('nascosta-fino').hidden = $('nascondi-data').disabled = !si || !aMano;
+  $('riga-nascondi').hidden = !possibile;
+  $('riga-nascondi').dataset.fine = fine ?? '';
+  $('quando-riappare').hidden = $('nascondi-giorni').disabled = !si || aMano;
+  const quando = fine - Number($('nascondi-giorni').value) * GIORNO;
+  $('nascondi-nota').textContent = si && aMano
+    ? ($('nascondi-data').value ? '' : tr('Senza data resta nascosta finché non la mostri tu: la ritrovi in Categorie, alla voce Nascoste.'))
+    : !si || !$('nascondi-giorni').checkValidity() ? ''
+    : quando > Date.now() ? tr('Riapparirà {data}', { data: dataLunga.format(quando) })
+    : tr('Manca già meno tempo: la bolla resta visibile.');
+}
+$('nascondi').onchange = $('nascondi-data').oninput = $('nascondi-giorni').oninput = () => mostraNascondi(Number($('riga-nascondi').dataset.fine));
+
+$('urgenza').onchange = $('urgenza-data').oninput = $('urgenza-mese').onchange = $('urgenza-giorni').oninput = () => {
   urgenzaCambiata = true;
   mostraUrgenza(null);  // prima mostra il campo giusto, poi calcola la scadenza
   mostraUrgenza(leggiUrgenza());
@@ -398,17 +581,17 @@ $('urgenza').onchange = $('urgenza-mese').onchange = $('urgenza-giorni').oninput
 function disegnaPassi() {
   $('lista-passi').replaceChildren(...bozza.map(p => {
     const fatto = crea('input', { type: 'checkbox', checked: p.fatto, onchange: () => { p.fatto = fatto.checked; } });
-    fatto.setAttribute('aria-label', `Fatto: ${p.testo}`);
+    fatto.setAttribute('aria-label', tr('Fatto: {testo}', p));
     const testo = crea('input', { type: 'text', value: p.testo, maxLength: 60, oninput: () => { p.testo = testo.value; } });
-    testo.setAttribute('aria-label', 'Testo del passo');
+    testo.setAttribute('aria-label', tr('Testo dello step'));
     const togli = crea('button', { type: 'button', className: 'testo', textContent: '×', onclick: () => {
       bozza = bozza.filter(x => x !== p);
       disegnaPassi();
       $('nuovo-passo').focus();
     } });
-    togli.setAttribute('aria-label', `Elimina il passo: ${p.testo}`);
-    const sposta = crea('button', { type: 'button', className: 'sposta', title: 'Trascina per cambiare ordine' });
-    sposta.setAttribute('aria-label', `Sposta il passo: ${p.testo}. Usa le frecce su e giù`);
+    togli.setAttribute('aria-label', tr('Elimina lo step: {testo}', p));
+    const sposta = crea('button', { type: 'button', className: 'sposta', title: tr('Trascina per cambiare ordine') });
+    sposta.setAttribute('aria-label', tr('Sposta lo step: {testo}. Usa le frecce su e giù', p));
     const riga = crea('li', { className: 'riga-passo' }, sposta, fatto, testo, togli);
     // Si sposta la riga vicina, mai quella trascinata: così non perde la presa
     const scambia = verso => {
@@ -459,33 +642,49 @@ $('nuovo-passo').onkeydown = e => {
   $('nuovo-passo').scrollIntoView({ block: 'nearest' });
 };
 
-function apriScheda(id = null) {
-  inModifica = id;
-  const a = id && trova(id);
-  const scelta = a ? categoriaDi(a) : stato.categorie.find(c => c.id === ultimaCategoria) ?? stato.categorie[0];
-
-  $('scheda-titolo').textContent = a ? 'Modifica attività' : 'Nuova attività';
-  $('salva').textContent = a ? 'Salva' : 'Aggiungi';
-  $('elimina').hidden = !a;
-  $('testo').value = a ? a.testo : '';
-  $('testo').setCustomValidity('');
-  document.querySelector(`[name="peso"][value="${a ? a.peso : 2}"]`).checked = true;
-  $('scelta-categoria').replaceChildren(...stato.categorie.map(c => {
+const categoriaProposta = () => stato.categorie.find(c => c.id === ultimaCategoria) ?? stato.categorie[0];
+function disegnaSceltaCategoria(dove, scelta) {
+  dove.replaceChildren(...stato.categorie.map(c => {
     const pallino = crea('i');
     colora(pallino, c);
     return crea('label', {},
       crea('input', { type: 'radio', name: 'categoria', value: c.id, checked: c === scelta }),
       crea('span', {}, pallino, c.nome));
   }));
+}
+
+function apriScheda(id = null) {
+  inModifica = id;
+  const a = id && trova(id);
+  const scelta = a ? categoriaDi(a) : categoriaProposta();
+
+  $('scheda-titolo').textContent = a ? tr('Modifica attività') : tr('Nuova attività');
+  $('salva').textContent = a ? tr('Salva') : tr('Aggiungi');
+  $('elimina').hidden = !a;
+  $('invia-a').hidden = !a || !Sincro.possibile;
+  $('testo').value = a ? a.testo : '';
+  $('testo').setCustomValidity('');
+  document.querySelector(`[name="peso"][value="${a ? a.peso : 2}"]`).checked = true;
+  disegnaSceltaCategoria($('scelta-categoria'), scelta);
   // "Senza urgenza" c'è solo per le attività che non l'hanno mai avuta
   $('urgenza').replaceChildren(
-    ...(a && !a.urgenza ? [crea('option', { value: '', textContent: 'Senza urgenza' })] : []),
+    ...(a && !a.urgenza ? [crea('option', { value: '', textContent: tr('Senza priorità') })] : []),
     // Da scaduta si può scegliere di nuovo qualunque voce, e il tempo riparte da adesso
-    ...(a && scaduta(a) ? [crea('option', { value: 'scaduta', textContent: 'Scaduta' })] : []),
+    ...(a && scaduta(a) ? [crea('option', { value: 'scaduta', textContent: tr('Scaduta') })] : []),
     ...Object.entries(URGENZE).map(([valore, x]) => crea('option', { value: valore, textContent: x.nome })));
   $('urgenza').value = !a ? 'settimana' : scaduta(a) ? 'scaduta' : a.urgenza?.tipo ?? '';
   $('urgenza-giorni').value = a?.urgenza?.tipo === 'giorni' ? a.urgenza.numero : 3;
   $('urgenza-mese').value = a?.urgenza?.tipo === 'meseScelto' ? a.urgenza.numero : (new Date().getMonth() + 1) % 12;
+  const dueCifre = n => String(n).padStart(2, '0'), scritta = d => `${d.getFullYear()}-${dueCifre(d.getMonth() + 1)}-${dueCifre(d.getDate())}`;
+  $('urgenza-data').min = scritta(new Date());
+  $('urgenza-data').value = scritta(new Date(a?.urgenza?.tipo === 'giorno' && !scaduta(a) ? a.urgenza.scadenza : Date.now() + 7 * GIORNO));
+  const fino = a?.nascostaFino, ancora = fino === 0 || fino > Date.now();
+  $('nascondi').checked = !!a?.nascondi || ancora;
+  $('nascondi-data').min = scritta(new Date(Date.now() + GIORNO));
+  $('nascondi-data').value = ancora && fino ? scritta(new Date(fino)) : '';
+  $('nascondi-giorni').value = a?.nascondi ?? 3;
+  $('inviata-a').hidden = !a?.inviata;
+  if (a?.inviata) $('inviata-a').textContent = tr('Inviata a {nome}', { nome: a.inviata.map(x => x.nome).join(', ') });
   urgenzaCambiata = !a;
   mostraUrgenza(a ? a.urgenza : leggiUrgenza());
   bozza = a ? passiDi(a).map(p => ({ ...p })) : [];
@@ -495,28 +694,50 @@ function apriScheda(id = null) {
   $('testo').focus();
 }
 
-$('scheda').querySelector('form').onsubmit = e => {
+function aggiornaAttivita(a, campi) {
+  delete a.nascondi;  // ci sono solo quando servono
+  delete a.nascostaFino;
+  Object.assign(a, campi);
+}
+
+// I dati scritti nella scheda, o null se manca il testo
+function leggiScheda() {
   const testo = $('testo').value.trim().replace(/\s+/g, ' ');
   if (!testo) {
-    e.preventDefault();
-    $('testo').setCustomValidity('Scrivi cosa devi fare.');
+    $('testo').setCustomValidity(tr('Scrivi cosa devi fare.'));
     $('testo').reportValidity();
-    return;
+    return null;
   }
-  const dati = new FormData(e.target);
+  const dati = new FormData($('testo').form);
   aggiungiPasso();  // anche quello scritto ma non ancora aggiunto
   const passi = bozza.map(p => ({ ...p, testo: p.testo.trim() })).filter(p => p.testo);
   const campi = { passi, testo, peso: Number(dati.get('peso')), categoria: dati.get('categoria') };
+  campi.urgenza = urgenzaCambiata ? leggiUrgenza() : trova(inModifica)?.urgenza ?? null;
+  if (!$('riga-nascondi').hidden && $('nascondi').checked) {
+    if (campi.urgenza?.scadenza) campi.nascondi = Number($('nascondi-giorni').value);
+    else {
+      const [anno, mese, giorno] = $('nascondi-data').value.split('-').map(Number);
+      campi.nascostaFino = giorno ? new Date(anno, mese - 1, giorno).getTime() : 0;
+    }
+  }
+  return campi;
+}
+
+$('scheda').querySelector('form').onsubmit = e => {
+  const campi = leggiScheda();
+  if (!campi) { e.preventDefault(); return; }
   const esistente = inModifica && trova(inModifica);
-  campi.urgenza = urgenzaCambiata ? leggiUrgenza() : esistente?.urgenza ?? null;
   ultimaCategoria = campi.categoria;
   filtroCategorie.rendiVisibile(campi.categoria);
   filtroUrgenze.rendiVisibile(tipoUrgenza(campi));
   if (!esistente) mostra('cellule');
+  if (!esistente) suona();
   modifica(() => {
-    if (esistente) Object.assign(esistente, campi);
+    if (esistente) aggiornaAttivita(esistente, campi);
     else stato.attivita.push({ id: nuovoId(), ...campi, creata: Date.now(), completata: null });
-  });
+  }, !nascosta(campi) ? undefined
+    : riappare(campi) === Infinity ? tr('Bolla nascosta: la ritrovi in Categorie')
+    : tr('Bolla nascosta. Riapparirà {data}', { data: dataLunga.format(riappare(campi)) }));
 };
 $('testo').oninput = () => $('testo').setCustomValidity('');
 // Invio conferma, Maiusc+Invio non serve: i testi sono su una riga logica
@@ -546,29 +767,39 @@ $('esporta').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(indirizzo), 60e3);
 };
 
-// Il file può arrivare da chiunque: si tiene solo ciò che l'app conosce
+// File e copie online possono arrivare da chiunque: si tiene solo ciò che l'app conosce
+const testoValido = (x, massimo) => typeof x === 'string' ? x.trim().slice(0, massimo) : '';
+const dataValida = x => Number.isFinite(x) ? x : null;
+function controllaCategoria(c) {
+  if (!testoValido(c?.id, 60) || !testoValido(c.nome, 60)) return null;
+  return { id: testoValido(c.id, 60), nome: testoValido(c.nome, 60), colore: Object.hasOwn(COLORI, c.colore) || COLORE_LIBERO.test(c.colore) ? c.colore : 'sabbia' };
+}
+function controllaAttivita(a) {
+  if (!testoValido(a?.id, 60) || !testoValido(a.testo, 140)) return null;
+  const u = a.urgenza, conosciuta = u && Object.hasOwn(URGENZE, u.tipo) && (!URGENZE[u.tipo].scadenza || dataValida(u.scadenza) !== null);
+  const inviata = (Array.isArray(a.inviata) ? a.inviata : []).filter(x => testoValido(x?.id, 9) && testoValido(x.nome, 30))
+    .map(x => ({ id: testoValido(x.id, 9), nome: testoValido(x.nome, 30), quando: dataValida(x.quando) }));
+  return {
+    id: testoValido(a.id, 60),
+    passi: (Array.isArray(a.passi) ? a.passi : []).filter(p => testoValido(p?.testo, 60))
+      .map(p => ({ id: testoValido(p.id, 60) || nuovoId(), testo: testoValido(p.testo, 60), fatto: p.fatto === true })),
+    testo: testoValido(a.testo, 140),
+    peso: [1, 2, 4].includes(a.peso) ? a.peso : 2,
+    categoria: testoValido(a.categoria, 60),
+    urgenza: conosciuta ? { tipo: u.tipo, numero: dataValida(u.numero), scadenza: dataValida(u.scadenza) } : null,
+    creata: dataValida(a.creata) ?? Date.now(),
+    completata: dataValida(a.completata),
+    ...(Number.isInteger(a.nascondi) && a.nascondi > 0 && a.nascondi < 1000 && { nascondi: a.nascondi }),
+    ...(dataValida(a.nascostaFino) !== null && { nascostaFino: a.nascostaFino }),
+    ...(inviata.length && { inviata })
+  };
+}
 function controllaCopia(dati) {
-  const testo = (x, massimo) => typeof x === 'string' ? x.trim().slice(0, massimo) : '';
-  const data = x => Number.isFinite(x) ? x : null;
   if (!Array.isArray(dati?.attivita) || !Array.isArray(dati.categorie)) throw new Error('Non è una copia di Todubbles');
-  const categorie = dati.categorie.filter(c => testo(c?.id, 60) && testo(c.nome, 60)).map(c => ({
-    id: testo(c.id, 60), nome: testo(c.nome, 60), colore: Object.hasOwn(COLORI, c.colore) ? c.colore : 'sabbia'
-  }));
+  const categorie = dati.categorie.map(controllaCategoria).filter(Boolean);
   if (!categorie.length) throw new Error('Mancano le categorie');
-  const attivita = dati.attivita.filter(a => testo(a?.id, 60) && testo(a.testo, 140)).map(a => {
-    const u = a.urgenza, conosciuta = u && Object.hasOwn(URGENZE, u.tipo) && (!URGENZE[u.tipo].scadenza || data(u.scadenza) !== null);
-    return {
-      id: testo(a.id, 60),
-      passi: (Array.isArray(a.passi) ? a.passi : []).filter(p => testo(p?.testo, 60))
-        .map(p => ({ id: testo(p.id, 60) || nuovoId(), testo: testo(p.testo, 60), fatto: p.fatto === true })),
-      testo: testo(a.testo, 140),
-      peso: [1, 2, 4].includes(a.peso) ? a.peso : 2,
-      categoria: categorie.some(c => c.id === a.categoria) ? a.categoria : categorie[0].id,
-      urgenza: conosciuta ? { tipo: u.tipo, numero: data(u.numero), scadenza: data(u.scadenza) } : null,
-      creata: data(a.creata) ?? Date.now(),
-      completata: data(a.completata)
-    };
-  });
+  const attivita = dati.attivita.map(controllaAttivita).filter(Boolean);
+  for (const a of attivita) if (!categorie.some(c => c.id === a.categoria)) a.categoria = categorie[0].id;
   return { categorie, attivita };
 }
 
@@ -586,7 +817,7 @@ $('file-copia').onchange = async () => {
   if (!file) return;
   let copia;
   try { copia = controllaCopia(JSON.parse(await file.text())); }
-  catch { avvisa('Questo file non è una copia di Todubbles.'); return; }
+  catch { avvisa(tr('Questo file non è una copia di Todubbles.')); return; }
   const n = copia.attivita.length;
   modifica(() => {
     if (!stato.attivita.length) stato = copia;
@@ -594,15 +825,8 @@ $('file-copia').onchange = async () => {
       stato.categorie = unisci(stato.categorie, copia.categorie);
       stato.attivita = unisci(stato.attivita, copia.attivita);
     }
-  }, n === 1 ? '1 attività importata.' : `${n} attività importate.`);
+  }, n === 1 ? tr('1 attività importata.') : tr('{n} attività importate.', { n }));
 };
-
-// Se l'app è aperta in due finestre, restano uguali
-addEventListener('storage', e => {
-  if (e.key !== CHIAVE || !e.newValue) return;
-  stato = leggi();
-  disegna();
-});
 
 /* ---------- Installazione ---------- */
 
@@ -627,12 +851,267 @@ addEventListener('appinstalled', () => { $('installazione').hidden = true; });
 const apple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 if (apple && !installata()) {
   $('installa').hidden = true;
-  $('come-installare').textContent = 'In Safari tocca Condividi, poi "Aggiungi alla schermata Home". Si apre a tutto schermo e funziona anche senza connessione.';
+  $('come-installare').textContent = tr('In Safari tocca Condividi, poi "Aggiungi alla schermata Home". Si apre a tutto schermo e funziona anche senza connessione.');
   $('installazione').hidden = false;
 }
 if (location.protocol !== 'file:') navigator.serviceWorker?.register('sw.js').catch(console.error);
 // Chiede al browser di non cancellare le attività quando manca spazio
 if (installata()) navigator.storage?.persist?.().catch(() => {});
+
+/* ---------- ID e dispositivi ---------- */
+
+const SITO = 'https://theanonimamacelleria.github.io/todubbles/';
+
+async function copia(testo, messaggio) {
+  try {
+    await navigator.clipboard.writeText(testo);
+    avvisa(messaggio);
+    return true;
+  } catch {
+    avvisa(testo);  // il browser non permette di copiare: almeno si legge
+    return false;
+  }
+}
+$('mio-id').onclick = $('copia-id').onclick = async () => {
+  const copiato = await copia(Sincro.id(), tr('ID copiato'));
+  // Senza ricezione attiva l'ID non serve a chi lo riceve
+  if (copiato && Sincro.possibile && !Scambio.attivo()) avvisa(tr('ID copiato. Per ricevere bolle va attivata la ricezione.'), attivaScambio, tr('Attiva'));
+};
+
+function disegnaDispositivi() {
+  $('mio-id').hidden = !Sincro.id();
+  $('mio-id').textContent = `ID ${Sincro.id()}`;
+  const situazione = Sincro.situazione(), collegato = situazione !== 'spento';
+  $('dispositivi').hidden = !Sincro.possibile || !Sincro.id();
+  $('dispositivi-testo').textContent = tr({
+    spento: 'Collega telefono e computer per avere le stesse attività su tutti. Una copia cifrata passa da un servizio online: possono leggerla solo i tuoi dispositivi.',
+    ok: 'Collegato: le modifiche arrivano da sole sugli altri dispositivi.',
+    attesa: 'Collegato, in attesa della connessione. Le modifiche partiranno appena possibile.',
+    errore: 'Collegato, ma il servizio online non risponde. Le modifiche restano qui e partiranno appena possibile.'
+  }[Sincro.secondaria() && collegato ? 'ok' : situazione]);
+  for (const id of ['collega', 'ho-codice']) $(id).hidden = collegato;
+  for (const id of ['mostra-codice', 'scollega', 'elimina-online']) $(id).hidden = !collegato;
+  $('dove-restano').textContent = tr(collegato
+    ? 'Esporta una copia per conservarle anche in un file.'
+    : 'Restano solo su questo dispositivo. Esporta una copia per non perderle o per portarle altrove.');
+}
+
+// Esegue un'operazione online tenendo spento il tasto; dice se è riuscita
+async function online(tasto, azione, mostraErrore = avvisa) {
+  tasto.disabled = true;
+  try {
+    await azione();
+    return true;
+  } catch (e) {
+    const noti = {
+      codice: 'Il codice non è giusto: controlla di averlo scritto tutto.',
+      sconosciuto: 'Nessun dispositivo è collegato con questo codice.',
+      id: "L'ID non è giusto: sono 8 lettere e numeri, come K7P4-M9XD.",
+      mio: 'Questo è il tuo ID: serve quello di un\'altra persona.',
+      nessuno: "Nessuno riceve bolle con questo ID. Controllalo, o chiedi all'altra persona di attivare la ricezione in Archivio.",
+      occupato: 'Questo ID risulta già usato da qualcun altro. Scrivi a chi ti ha dato Todubbles.'
+    };
+    if (!noti[e.message]) console.error(e);
+    mostraErrore(tr(noti[e.message] ?? 'Non riesco a collegarmi. Controlla la connessione e riprova.'));
+    return false;
+  } finally {
+    tasto.disabled = false;
+  }
+}
+
+async function mostraCodice() {
+  const codice = await Sincro.codice();
+  $('codice').textContent = codice;
+  // Il telefono non può aprire una prova che gira su questo computer
+  const locale = ['localhost', '127.0.0.1'].includes(location.hostname);
+  const qr = qrcode(0, 'M');
+  qr.addData(`${locale ? SITO : location.origin + location.pathname}#collega=${codice}`);
+  qr.make();
+  $('qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true });
+  $('finestra-codice').showModal();
+}
+$('collega').onclick = async () => { if (await online($('collega'), Sincro.collega)) mostraCodice(); };
+$('mostra-codice').onclick = mostraCodice;
+$('copia-codice').onclick = async () => {
+  try { await navigator.clipboard.writeText($('codice').textContent); $('copia-codice').textContent = tr('Copiato'); } catch {}
+  setTimeout(() => { $('copia-codice').textContent = tr('Copia codice'); }, 2000);
+};
+
+function chiediCodice(codice = '') {
+  $('codice-scritto').value = codice;
+  $('codice-errore').textContent = '';
+  $('finestra-collega').showModal();
+}
+$('ho-codice').onclick = () => chiediCodice();
+$('codice-scritto').oninput = () => { $('codice-errore').textContent = ''; };
+$('finestra-collega').querySelector('form').onsubmit = async e => {
+  e.preventDefault();
+  $('codice-errore').textContent = '';
+  if (!await online($('conferma-codice'), () => Sincro.unisciti($('codice-scritto').value), x => { $('codice-errore').textContent = x; })) return;
+  $('finestra-collega').close();
+  avvisa(tr('Dispositivo collegato'));
+};
+for (const b of document.querySelectorAll('[data-chiudi]')) b.onclick = () => b.closest('dialog').close();
+
+function conferma(domanda, etichetta, azione) {
+  $('conferma-testo').textContent = domanda;
+  $('conferma-si').textContent = etichetta;
+  $('conferma-si').onclick = () => { $('finestra-conferma').close(); azione(); };
+  $('finestra-conferma').showModal();
+}
+$('scollega').onclick = () => conferma(
+  tr('Le attività restano su questo dispositivo, che però riceverà un ID nuovo. Per ricollegarlo servirà il codice: se è il tuo unico dispositivo, salvalo prima.'),
+  tr('Scollega'), () => online($('scollega'), Sincro.scollega));
+$('elimina-online').onclick = () => conferma(
+  tr('Tutti i dispositivi si scollegano e la copia online viene eliminata per sempre. Le attività restano su ogni dispositivo.'),
+  tr('Elimina copia online'), async () => {
+    if (await online($('elimina-online'), Sincro.eliminaCopia)) avvisa(tr('Copia online eliminata'));
+  });
+
+/* ---------- Bolle da altre persone ---------- */
+
+async function attivaScambio() {
+  if (await online($('attiva-scambio'), Scambio.attiva)) avvisa(tr('Ricezione attiva'));
+}
+$('attiva-scambio').onclick = attivaScambio;
+$('disattiva-scambio').onclick = () => conferma(
+  tr('Nessuno potrà più mandarti bolle, e quelle a cui non hai ancora risposto andranno perse.'),
+  tr('Disattiva'), async () => {
+    if (await online($('disattiva-scambio'), Scambio.disattiva)) avvisa(tr('Ricezione disattivata'));
+  });
+
+const nomeDi = m => Scambio.rubrica().find(x => x.id === m.da)?.nome || m.nome || tr('Qualcuno');
+
+function disegnaScambio(novita) {
+  const attivo = Scambio.attivo(), arrivate = Scambio.arrivati();
+  $('scambio').hidden = !Sincro.possibile || !Sincro.id();
+  $('scambio-testo').textContent = attivo
+    ? tr('Chi conosce il tuo ID, {id}, può mandarti una bolla. Decidi tu se accettarla.', { id: Sincro.id() })
+    : tr('Attiva la ricezione e dai il tuo ID a chi vuoi: potrà mandarti una bolla, e tu decidi se accettarla. Le bolle viaggiano cifrate.');
+  $('attiva-scambio').hidden = attivo;
+  $('copia-id').hidden = $('disattiva-scambio').hidden = !attivo;
+  const erano = $('arrivate').hidden;
+  $('arrivate').hidden = !arrivate.length;
+  $('arrivate').textContent = arrivate.length === 1 ? tr('1 bolla ricevuta') : tr('{n} bolle ricevute', { n: arrivate.length });
+  // Su telefono il tasto occupa una riga: le bolle si ridispongono
+  if (erano !== $('arrivate').hidden && vista === 'cellule') disegnaCellule();
+  if (novita && !$('finestra-ricevuta').open) avvisa(tr('{nome} ti ha mandato una bolla', { nome: nomeDi(arrivate.at(-1)) }), mostraRicevuta, tr('Vedi'));
+  // Ha già risposto un altro dispositivo
+  if ($('finestra-ricevuta').open && !arrivate.some(m => m.id === ricevuta?.id)) mostraRicevuta();
+}
+
+let ricevuta = null;
+function mostraRicevuta() {
+  ricevuta = Scambio.arrivati()[0] ?? null;
+  if (!ricevuta) { $('finestra-ricevuta').close(); return; }
+  const a = ricevuta.attivita;
+  $('ricevuta-da').textContent = tr('{nome} ti ha mandato una bolla', { nome: nomeDi(ricevuta) });
+  $('ricevuta-id').textContent = `ID ${ricevuta.da}`;
+  $('ricevuta-testo').textContent = a.testo;
+  const fine = a.urgenza?.scadenza;
+  $('ricevuta-urgenza').textContent = fine
+    ? tr(fine < Date.now() ? 'Scaduta {data}' : 'Scade {data}', { data: dataLunga.format(fine) })
+    : a.urgenza ? URGENZE[a.urgenza.tipo].nome : '';
+  $('ricevuta-passi').replaceChildren(...a.passi.map(p => crea('li', { textContent: p.testo })));
+  disegnaSceltaCategoria($('ricevuta-categoria'), categoriaProposta());
+  if (!$('finestra-ricevuta').open) $('finestra-ricevuta').showModal();
+}
+$('arrivate').onclick = mostraRicevuta;
+$('rifiuta').onclick = () => Scambio.rispondi(ricevuta.id);
+$('finestra-ricevuta').querySelector('form').onsubmit = e => {
+  e.preventDefault();
+  const m = ricevuta, categoria = new FormData(e.target).get('categoria');
+  // Stesso id su tutti i dispositivi: accettata due volte, resta una sola
+  const { nascondi, nascostaFino, inviata, ...ricevuti } = m.attivita;
+  const nuova = { ...ricevuti, id: 'r' + m.id, categoria, creata: Date.now(), completata: null };
+  suona();
+  ultimaCategoria = categoria;
+  if (m.nome && !Scambio.rubrica().some(x => x.id === m.da)) Scambio.annotaPersona(m.da, m.nome);
+  filtroCategorie.rendiVisibile(categoria);
+  filtroUrgenze.rendiVisibile(tipoUrgenza(nuova));
+  if (!trova(nuova.id)) modifica(() => stato.attivita.push(nuova));
+  Scambio.rispondi(m.id);
+  if (!$('finestra-ricevuta').open) { mostra('cellule'); avvisa(tr('Bolla aggiunta')); }
+};
+
+let daInviare = null;
+function disegnaRubrica() {
+  $('rubrica').replaceChildren(...Scambio.rubrica().map(x => {
+    const togli = crea('button', { type: 'button', textContent: '×', onclick: () => { Scambio.dimenticaPersona(x.id); disegnaRubrica(); $('invia-id').focus(); } });
+    togli.setAttribute('aria-label', tr('Dimentica {nome}', x));
+    return crea('li', {}, crea('button', {
+      type: 'button', textContent: x.nome,
+      onclick: () => { $('invia-id').value = x.id; $('invia-nome-suo').value = x.nome; $('invia-errore').textContent = ''; }
+    }), togli);
+  }));
+}
+$('invia-a').onclick = () => {
+  if (!$('testo').form.reportValidity()) return;
+  daInviare = leggiScheda();
+  if (!daInviare) return;
+  $('invia-cosa').textContent = daInviare.testo;
+  $('invia-id').value = $('invia-nome-suo').value = $('invia-errore').textContent = '';
+  $('invia-nome-mio').value = Scambio.nome();
+  $('invia-attiva').hidden = Scambio.attivo();
+  disegnaRubrica();
+  $('finestra-invia').showModal();
+};
+$('invia-id').oninput = () => { $('invia-errore').textContent = ''; };
+$('finestra-invia').querySelector('form').onsubmit = async e => {
+  e.preventDefault();
+  $('invia-errore').textContent = '';
+  const nomeSuo = $('invia-nome-suo').value.trim();
+  const dati = { a: $('invia-id').value, nomeSuo, nomeMio: $('invia-nome-mio').value.trim(), attivita: daInviare };
+  if (!await online($('invia-si'), () => Scambio.invia(dati), x => { $('invia-errore').textContent = x; })) return;
+  $('finestra-invia').close();
+  $('scheda').close();
+  // Si salva la bolla com'è stata inviata, e a chi
+  const id = Scambio.pulisciId(dati.a), a = trova(inModifica);
+  const nome = nomeSuo || Scambio.rubrica().find(x => x.id === id)?.nome || id;
+  if (a) modifica(() => {
+    aggiornaAttivita(a, daInviare);
+    a.inviata = [...(a.inviata ?? []).filter(x => x.id !== id), { id, nome, quando: Date.now() }].slice(-20);
+  });
+  avvisa(nomeSuo ? tr('Bolla inviata a {nome}', { nome: nomeSuo }) : tr('Bolla inviata'));
+};
+
+// Le modifiche arrivate dagli altri dispositivi
+function applicaCambi(cambi) {
+  for (const { tipo, id, valore } of cambi) {
+    const elenco = tipo === 'c' ? stato.categorie : stato.attivita;
+    const i = elenco.findIndex(x => x.id === id);
+    if (!valore) { if (i >= 0) elenco.splice(i, 1); }
+    else if (i >= 0) elenco[i] = valore;
+    else elenco.push(valore);
+  }
+  if (!stato.categorie.length) stato.categorie.push(statoIniziale().categorie[0]);
+  salva();
+  nascondiAvviso();  // Annulla cancellerebbe anche ciò che è appena arrivato
+  // Non si interrompe chi sta scrivendo il nome di una categoria
+  if ($('lista-categorie').contains(document.activeElement)) document.activeElement.addEventListener('blur', () => setTimeout(disegna), { once: true });
+  else disegna();
+}
+
+async function avviaDispositivi() {
+  await Sincro.avvia({
+    stato: () => stato,
+    applica: applicaCambi,
+    controlla: (tipo, valore) => tipo === 'c' ? controllaCategoria(valore) : controllaAttivita(valore),
+    cambiata: () => { disegnaDispositivi(); disegnaScambio(); },
+    eliminata: () => avvisa(tr('La copia online è stata eliminata: questo dispositivo non è più collegato.')),
+    lascia: Scambio.lascia,
+    nuovaIdentita: Scambio.nuovaIdentita
+  });
+  Scambio.avvia({ cambiata: disegnaScambio, controlla: controllaAttivita });
+  disegnaScambio();
+  // Aperta dal QR: si collega solo se la persona conferma
+  const codice = location.hash.match(/^#collega=([\w-]{1,60})$/)?.[1];
+  if (!codice) return;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (Sincro.situazione() !== 'spento') avvisa(tr('Questo dispositivo è già collegato.'));
+  else if (Sincro.possibile) { mostra('archivio'); chiediCodice(codice); }
+}
+addEventListener('hashchange', () => { if (location.hash.startsWith('#collega=')) location.reload(); });
 
 /* ---------- Viste ---------- */
 
@@ -671,6 +1150,7 @@ addEventListener('visibilitychange', aggiorna);
 addEventListener('resize', () => { if (vista === 'cellule') disegnaCellule(); });
 
 mostra('cellule');
+avviaDispositivi().catch(console.error);
 
 // I testi si misurano di nuovo quando il carattere è arrivato
 document.fonts.load('16px "Cherry Bomb One"').then(disegna, () => {});

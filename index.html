@@ -25,20 +25,21 @@
         </details>
         <details id="filtro-urgenze">
           <summary><span></span></summary>
-          <div class="voci" role="group" aria-label="Urgenze da vedere"></div>
+          <div class="voci" role="group" aria-label="Priorità da vedere"></div>
         </details>
       </div>
     </div>
+    <button type="button" id="arrivate" hidden></button>
     <nav aria-label="Sezioni">
       <button type="button" id="nuova" aria-label="Nuova attività"><span aria-hidden="true">+</span></button>
-      <button type="button" data-vista="cellule">Da fare</button>
-      <button type="button" data-vista="archivio">Archivio</button>
+      <button type="button" data-vista="cellule">Bacheca</button>
       <button type="button" data-vista="categorie">Categorie</button>
+      <button type="button" data-vista="archivio">Archivio</button>
     </nav>
   </header>
 
   <main>
-    <section id="vista-cellule" aria-label="Da fare">
+    <section id="vista-cellule" aria-label="Bacheca">
       <div class="spazio"><div id="area"></div></div>
       <div id="vuoto" hidden>
         <h2>Niente da fare</h2>
@@ -57,11 +58,31 @@
       <ul id="lista-archivio"></ul>
       <div class="riquadro">
         <h2>Le tue attività</h2>
-        <p>Restano solo su questo dispositivo. Esporta una copia per non perderle o per portarle altrove.</p>
+        <p id="dove-restano">Restano solo su questo dispositivo. Esporta una copia per non perderle o per portarle altrove.</p>
         <div class="tasti">
           <button type="button" class="contorno" id="esporta">Esporta</button>
           <button type="button" class="contorno" id="importa">Importa</button>
           <input type="file" id="file-copia" accept=".json,application/json" hidden>
+        </div>
+      </div>
+      <div class="riquadro" id="dispositivi" hidden>
+        <h2>I tuoi dispositivi</h2>
+        <p id="dispositivi-testo" role="status"></p>
+        <div class="tasti">
+          <button type="button" class="pieno" id="collega">Collega un dispositivo</button>
+          <button type="button" class="contorno" id="ho-codice">Ho già un codice</button>
+          <button type="button" class="pieno" id="mostra-codice" hidden>Mostra codice</button>
+          <button type="button" class="contorno" id="scollega" hidden>Scollega</button>
+          <button type="button" class="testo" id="elimina-online" hidden>Elimina copia online</button>
+        </div>
+      </div>
+      <div class="riquadro" id="scambio" hidden>
+        <h2>Bolle da altre persone</h2>
+        <p id="scambio-testo"></p>
+        <div class="tasti">
+          <button type="button" class="pieno" id="attiva-scambio">Attiva</button>
+          <button type="button" class="pieno" id="copia-id">Copia ID</button>
+          <button type="button" class="contorno" id="disattiva-scambio">Disattiva</button>
         </div>
       </div>
       <div class="riquadro" id="installazione" hidden>
@@ -77,8 +98,113 @@
         <button type="button" class="contorno" id="nuova-categoria">Aggiungi</button>
       </div>
       <ul id="lista-categorie"></ul>
+      <div class="riquadro">
+        <h2>Preset di colori</h2>
+        <p>Colora tutte le categorie in un colpo solo.</p>
+        <div id="palette"></div>
+        <button type="button" class="contorno" id="carica-colori">Carica da file</button>
+        <p class="nota">Il file può essere un testo o un CSV con i codici dei colori, per esempio #f4715a.</p>
+        <input type="file" id="file-colori" accept=".txt,.csv,.css,.json,.svg,text/*" hidden>
+      </div>
+      <div class="riquadro">
+        <h2>Preset di nomi</h2>
+        <p>Aggiunge le categorie che mancano e toglie quelle vuote. Quelle con delle attività restano.</p>
+        <div id="nomi-pronti"></div>
+        <button type="button" class="contorno" id="carica-nomi">Carica da file</button>
+        <p class="nota">Il file deve essere un testo con un nome per riga. Accanto puoi mettere un colore: Clienti #f4715a.</p>
+        <input type="file" id="file-nomi" accept=".txt,.csv,text/plain,text/csv" hidden>
+      </div>
     </section>
+    <button type="button" id="mio-id" title="Copia il tuo ID" hidden></button>
   </main>
+
+  <dialog id="finestra-invia" aria-labelledby="invia-titolo">
+    <form autocomplete="off">
+      <h2 id="invia-titolo">Invia bolla</h2>
+      <p><strong id="invia-cosa"></strong></p>
+      <p>L'altra persona ne riceve una copia: se poi la cambi, la sua resta com'è.</p>
+      <ul id="rubrica" class="scelte"></ul>
+      <div class="campo">
+        <label for="invia-id">ID di chi la riceve</label>
+        <input type="text" id="invia-id" maxlength="20" required placeholder="K7P4-M9XD" autocapitalize="characters" spellcheck="false">
+        <p id="invia-errore" class="errore" role="alert"></p>
+      </div>
+      <div class="campo">
+        <label for="invia-nome-suo">Il suo nome, per ritrovarlo (facoltativo)</label>
+        <input type="text" id="invia-nome-suo" maxlength="30">
+      </div>
+      <div class="campo">
+        <label for="invia-nome-mio">Il tuo nome, che vedrà chi la riceve</label>
+        <input type="text" id="invia-nome-mio" maxlength="30" required>
+      </div>
+      <p id="invia-attiva">Inviando attivi anche la ricezione: chi conosce il tuo ID potrà mandarti bolle.</p>
+      <div class="azioni">
+        <button type="button" class="contorno" data-chiudi>Annulla</button>
+        <button type="submit" class="pieno" id="invia-si">Invia</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="finestra-ricevuta" aria-labelledby="ricevuta-da">
+    <form>
+      <div>
+        <h2 id="ricevuta-da"></h2>
+        <p id="ricevuta-id"></p>
+      </div>
+      <div class="ricevuta">
+        <strong id="ricevuta-testo"></strong>
+        <p id="ricevuta-urgenza"></p>
+        <ul id="ricevuta-passi"></ul>
+      </div>
+      <fieldset>
+        <legend>In quale categoria la metti?</legend>
+        <div class="scelte" id="ricevuta-categoria"></div>
+      </fieldset>
+      <div class="azioni">
+        <button type="button" class="testo" data-chiudi>Più tardi</button>
+        <button type="button" class="contorno" id="rifiuta">Rifiuta</button>
+        <button type="submit" class="pieno">Accetta</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="finestra-codice" aria-labelledby="codice-titolo">
+    <form method="dialog">
+      <h2 id="codice-titolo">Codice di collegamento</h2>
+      <p>Inquadra il QR con la fotocamera dell'altro dispositivo, oppure lì apri Archivio, premi "Ho già un codice" e scrivilo.</p>
+      <div id="qr" aria-hidden="true"></div>
+      <p id="codice"></p>
+      <p>Salvalo in un posto sicuro: serve anche a recuperare le attività se perdi i dispositivi. Non darlo a nessuno, perché chi ce l'ha può leggerle e modificarle.</p>
+      <div class="azioni">
+        <button type="button" class="contorno" id="copia-codice">Copia codice</button>
+        <button type="submit" class="pieno">Fatto</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="finestra-collega" aria-labelledby="collega-titolo">
+    <form autocomplete="off">
+      <h2 id="collega-titolo">Collega questo dispositivo</h2>
+      <label for="codice-scritto">Codice di collegamento</label>
+      <textarea id="codice-scritto" rows="2" maxlength="60" required autocapitalize="characters" spellcheck="false"></textarea>
+      <p id="codice-errore" class="errore" role="alert"></p>
+      <p>Le attività di questo dispositivo si uniranno a quelle degli altri. Continua solo se il codice è tuo.</p>
+      <div class="azioni">
+        <button type="button" class="contorno" data-chiudi>Annulla</button>
+        <button type="submit" class="pieno" id="conferma-codice">Collega</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="finestra-conferma" aria-labelledby="conferma-testo">
+    <form method="dialog">
+      <p id="conferma-testo"></p>
+      <div class="azioni">
+        <button type="submit" class="contorno">Annulla</button>
+        <button type="button" class="pieno" id="conferma-si"></button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="scheda" aria-labelledby="scheda-titolo">
     <form method="dialog" autocomplete="off">
@@ -94,27 +220,43 @@
         </div>
       </fieldset>
       <fieldset>
-        <legend>Urgenza</legend>
+        <legend>Priorità</legend>
         <div class="riga-urgenza">
-          <select id="urgenza" aria-label="Urgenza"></select>
+          <select id="urgenza" aria-label="Priorità"></select>
           <input type="number" id="urgenza-giorni" required min="1" max="999" step="1" inputmode="numeric" aria-label="Numero di giorni">
+          <input type="date" id="urgenza-data" required aria-label="Data di scadenza">
           <select id="urgenza-mese" aria-label="Mese"></select>
         </div>
         <p id="scadenza"></p>
+        <div id="riga-nascondi" hidden>
+          <label><input type="checkbox" id="nascondi"> Nascondi la bolla</label>
+          <div id="quando-riappare">
+            <label for="nascondi-giorni">Falla riapparire</label>
+            <input type="number" id="nascondi-giorni" required min="1" max="999" step="1" inputmode="numeric">
+            <span>giorni prima della scadenza</span>
+          </div>
+          <div id="nascosta-fino">
+            <label for="nascondi-data">Falla riapparire il (facoltativo)</label>
+            <input type="date" id="nascondi-data">
+          </div>
+          <p id="nascondi-nota"></p>
+        </div>
       </fieldset>
       <fieldset>
         <legend>Categoria</legend>
         <div class="scelte" id="scelta-categoria"></div>
       </fieldset>
       <fieldset>
-        <legend>Passi</legend>
+        <legend>Step</legend>
         <p id="ordine-passi">Il primo è il più grande: trascina le righe per cambiare ordine.</p>
         <ul id="lista-passi"></ul>
         <div class="riga-passo">
-          <input type="text" id="nuovo-passo" maxlength="60" placeholder="Nuovo passo" aria-label="Nuovo passo">
-          <button type="button" class="contorno" id="aggiungi-passo">+ Passo</button>
+          <input type="text" id="nuovo-passo" maxlength="60" placeholder="Nuovo step" aria-label="Nuovo step">
+          <button type="button" class="contorno" id="aggiungi-passo">+ Step</button>
         </div>
       </fieldset>
+      <p id="inviata-a" hidden></p>
+      <button type="button" class="contorno" id="invia-a">Invia a un'altra persona…</button>
       <div class="azioni">
         <button type="button" class="testo" id="elimina">Elimina</button>
         <button type="button" class="contorno" id="annulla">Annulla</button>
@@ -125,7 +267,11 @@
 
   <div id="avviso" role="status"></div>
 
+  <script src="testi.js"></script>
   <script src="cellule.js"></script>
+  <script src="librerie/qrcode.js"></script>
+  <script src="sincro.js"></script>
+  <script src="scambio.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -4,7 +4,7 @@
 // app.js usa solo Cellule.disponi(), Cellule.aggiornaTimer(), Cellule.mostra() e Cellule.nascondi().
 const Cellule = (() => {
   const MAX = 160;              // cellule disegnabili insieme sullo schermo
-  const RAGGIO = 52;            // raggio minimo, in pixel, di un'attività poco importante
+  const RAGGIO =52;            // raggio minimo, in pixel, di un'attività poco importante
   const RIEMPIMENTO = 0.6;      // quota dell'area occupata con un solo gruppo
   const RIEMPIMENTO_GRUPPI = 0.5;  // con più gruppi serve spazio per separarli
   const RIEMPIMENTO_MASSIMO = 0.66; // oltre, la pagina scorre
@@ -24,6 +24,15 @@ const Cellule = (() => {
     [[-0.57, 0.3, 0.29], [-0.09, 0.67, 0.27], [0.64, 0.26, 0.24], [0.16, 0.22, 0.21], [0.4, 0.65, 0.18], [0.78, -0.14, 0.15]]];
   const POSTI_MAX = 6;
   const TESTO_SCURO = 0.45;     // sotto questa urgenza la bolla è così chiara che il testo diventa scuro
+  // Bolle decorative: piccole, senza testo, riempiono lo spazio finché le attività sono poche
+  const DECORATIVE = 90;        // quante al massimo, su uno schermo grande
+  const DECORATIVE_FINO_A = 25; // con questo numero di attività sono sparite tutte
+  const DECORATIVE_RAGGI = [20, 100];  // dalla più piccola alla più grande, in pixel
+  const DECORATIVE_PICCOLE = 5;      // 1 misure tutte ugualmente probabili; più è alto, più ce ne sono di piccole
+  const DECORATIVE_LIBERE = 0.7;     // quante fluttuano da sole, da 0 a 1; le altre formano gruppetti
+  const DECORATIVE_TENUI = 0.65;     // quanto il colore va verso lo sfondo: 0 pieno, 1 invisibile
+  const DECORATIVE_MEMBRANA = 7;     // spessore della membrana che unisce quelle di colore simile
+  const DECORATIVE_CONTATTO = 10;    // spessore della membrana: a questa distanza toccano le bolle vere
   const CORPO_MINIMO = 12;      // carattere più piccolo, in pixel
 
   const area = document.getElementById('area');
@@ -33,6 +42,8 @@ const Cellule = (() => {
   const smorza = (dt, velocita) => 1 - Math.exp(-dt * velocita);
 
   const cellule = [];
+  const decorative = [];        // { x, y, r, raggio, tinta, fase, viva }
+  let palette = [];             // le sfumature tra cui scelgono il colore
   let larghezza = 0, altezza = 0, scala = 1;
   let fasce = new Map();        // quando la pagina scorre: gruppo -> { da, a }
   let scorre = false;           // le attività non stanno in una sola schermata
@@ -42,7 +53,8 @@ const Cellule = (() => {
 
   // voci: [{ passi: [{ id, testo, fatto }], id, testo, peso, colori: ['#rrggbb', '#rrggbb'], gruppo,
   //          urgenza: da 0 a 1, luce: vero se la bolla deve brillare, timer: testo accanto al cerchietto }]
-  function disponi(voci, { apri, completa, spunta }) {
+  // aperte: quante attività ci sono in tutto, anche se filtrate; colori: [{ tinte, famiglia }] per le bolle decorative
+  function disponi(voci, { apri, completa, spunta, aperte, colori }) {
     const scorreva = scorre;
     misura(voci);
     let nuove = [];
@@ -63,7 +75,7 @@ const Cellule = (() => {
       c.colori = v.colori;
       c.urgenzaMeta = v.urgenza;
       c.luceMeta = v.luce ? 1 : 0;
-      c.el.classList.toggle('tenue', v.urgenza < TESTO_SCURO);
+      c.el.classList.toggle('tenue', v.chiara || v.urgenza < TESTO_SCURO);
       c.meta = RAGGIO * Math.sqrt(v.peso) * scala;
       disponiPassi(c, v.passi, apri, spunta);
       scriviTimer(c, v.timer);
@@ -74,6 +86,8 @@ const Cellule = (() => {
     if (scorre !== scorreva) nuove = cellule.filter(c => c.viva);
     if (nuove.length > 3 || scorre !== scorreva) spargi(nuove);
     else for (const c of nuove) nasci(c, nuove);
+    palette = colori;
+    decora(aperte);
     avvia();
   }
 
@@ -96,6 +110,108 @@ const Cellule = (() => {
     }
     c.x = x + casuale(-2, 2);
     c.y = y + casuale(-2, 2);
+  }
+
+  /* ---------- Bolle decorative ---------- */
+
+  function decora(aperte) {
+    const posto = Math.min(DECORATIVE, larghezza * altezza / 11000);
+    const quante = scorre ? 0 : Math.round(posto * Math.max(0, 1 - aperte / DECORATIVE_FINO_A));
+    const vive = decorative.filter(d => d.viva);
+    // Ne sparisce una qualunque, non sempre l'ultima arrivata
+    for (let n = vive.length; n > quante; n--) vive.splice(Math.floor(Math.random() * n), 1)[0].viva = false;
+    for (let n = vive.length; n < quante; n++) {
+      const [da, a] = DECORATIVE_RAGGI, d = {
+        r: 0, raggio: da + (a - da) * Math.random() ** DECORATIVE_PICCOLE, tinta: Math.floor(Math.random() * palette.length),
+        libera: Math.random() < DECORATIVE_LIBERE, fase: casuale(0, 6.28), viva: true, attesa: casuale(0, 1.2)
+      };
+      d.famiglia = palette[d.tinta].famiglia;
+      decorative.push(d);
+      sposta(d);
+    }
+  }
+
+  // Distanza tra due bolle decorative: a contatto se simili, altrimenti c'è posto per le due membrane
+  const distacco = (a, b) => a.famiglia === b.famiglia ? 1 : DECORATIVE_MEMBRANA * 2 + 3;
+
+  // Spazio libero intorno a un punto, tolte le altre bolle, i bordi e il messaggio di lista vuota
+  function spazio(d, x, y) {
+    let libero = Math.min(x, larghezza - x, y, altezza - y);
+    for (const c of cellule) libero = Math.min(libero, Math.hypot(c.x - x, c.y - y) - c.r - DECORATIVE_CONTATTO);
+    for (const o of decorative) if (o !== d) libero = Math.min(libero, Math.hypot(o.x - x, o.y - y) - o.r - distacco(d, o));
+    if (messaggio) {
+      const fx = Math.max(messaggio.da - x, x - messaggio.a), fy = Math.max(messaggio.su - y, y - messaggio.giu);
+      libero = Math.min(libero, Math.max(fx, fy) - 6);
+    }
+    return libero;
+  }
+  let messaggio = null;
+  function leggiMessaggio() {
+    const m = document.getElementById('vuoto');
+    if (m.hidden) { messaggio = null; return; }
+    const a = area.getBoundingClientRect(), b = m.getBoundingClientRect();
+    messaggio = { da: b.left - a.left, a: b.right - a.left, su: b.top - a.top, giu: b.bottom - a.top };
+  }
+
+  // Rinasce in un punto con abbastanza posto: se può accanto a una simile, altrimenti a caso
+  function sposta(d) {
+    let migliore = -1e9;
+    const simili = decorative.filter(o => o !== d && o.viva && !o.libera && o.famiglia === d.famiglia);
+    for (let i = 0; i < 60 && migliore < d.raggio + (d.libera ? 24 : 0); i++) {
+      let x = casuale(0, larghezza), y = casuale(0, altezza);
+      if (!d.libera && simili.length && i < 40) {
+        const o = simili[Math.floor(Math.random() * simili.length)], angolo = casuale(0, 6.28), l = o.raggio + d.raggio + 2;
+        x = o.x + Math.cos(angolo) * l;
+        y = o.y + Math.sin(angolo) * l;
+      }
+      const libero = spazio(d, x, y);
+      if (libero > migliore) { migliore = libero; d.x = x; d.y = y; }
+    }
+    d.r = 0;
+  }
+
+  function muoviDecorative(dt) {
+    let moto = 0;
+    if (decorative.length) leggiMessaggio();
+    for (let i = decorative.length - 1; i >= 0; i--) {
+      const d = decorative[i];
+      d.attesa = fermo.matches ? 0 : Math.max(0, d.attesa - dt);
+      // Quelle libere fluttuano più ampiamente e si tengono a distanza dalle altre
+      const deriva = fermo.matches ? 0 : (d.libera ? 20 : 7) * dt, agio = d.libera ? 22 : 0;
+      d.x += Math.sin(tempo * 0.4 + d.fase * 3) * deriva;
+      d.y += Math.cos(tempo * 0.35 + d.fase * 5) * deriva;
+      // Le bolle vere le spingono via; loro non spingono nessuno
+      let vicina = 1e9, vx = 0, vy = 0;
+      for (const c of cellule) {
+        const dx = d.x - c.x, dy = d.y - c.y, l = Math.hypot(dx, dy) || 0.001, manca = c.r + d.raggio + DECORATIVE_CONTATTO - l;
+        if (manca > 0) { const k = manca * smorza(dt, 8) / l; d.x += dx * k; d.y += dy * k; }
+        else if (manca > -agio) { const k = (manca + agio) * smorza(dt, 1) / l; d.x += dx * k; d.y += dy * k; }
+        if (-manca < vicina) { vicina = -manca; vx = dx / l; vy = dy / l; }
+      }
+      // Quelle nei dintorni si accostano fino a toccarle
+      if (!d.libera && vicina > 0 && vicina < 60) { const k = Math.min(vicina, 40 * dt); d.x -= vx * k; d.y -= vy * k; }
+      let simile = 1e9, sx = 0, sy = 0;
+      for (const o of decorative) {
+        if (o === d) continue;
+        const dx = d.x - o.x, dy = d.y - o.y, l = Math.hypot(dx, dy) || 0.001, manca = o.raggio + d.raggio + distacco(d, o) - l;
+        if (manca > 0) { const k = manca * 0.5 * smorza(dt, 8) / l; d.x += dx * k; d.y += dy * k; }
+        else if (manca > -agio) { const k = (manca + agio) * 0.5 * smorza(dt, 1) / l; d.x += dx * k; d.y += dy * k; }
+        if (!o.libera && o.famiglia === d.famiglia && -manca < simile) { simile = -manca; sx = dx / l; sy = dy / l; }
+      }
+      // Quelle di colore simile si cercano, così la membrana le tiene insieme
+      if (!d.libera && simile > 0 && simile < 260) { const k = Math.min(simile, 30 * dt); d.x -= sx * k; d.y -= sy * k; }
+      d.x = Math.min(larghezza - d.raggio, Math.max(d.raggio, d.x));
+      d.y = Math.min(altezza - d.raggio, Math.max(d.raggio, d.y));
+
+      // Non si sovrappone mai: se lo spazio manca si restringe, e poi rinasce altrove
+      const libero = spazio(d, d.x, d.y), meta = d.viva && !d.attesa ? Math.min(d.raggio, libero) : 0;
+      const cambio = (Math.max(0, meta) - d.r) * (fermo.matches ? 1 : smorza(dt, meta < d.r ? 9 : 2.5));
+      d.r += cambio;
+      moto = Math.max(moto, Math.abs(cambio));
+      if (d.r < 0.5 && !d.viva) decorative.splice(i, 1);
+      else if (d.r < 1 && !d.attesa && libero < d.raggio * 0.5) { sposta(d); d.attesa = casuale(0.5, 2); }
+    }
+    return moto;
   }
 
   // Dimensioni dell'area: riempie lo schermo oppure si allunga per restare leggibile
@@ -181,7 +297,7 @@ const Cellule = (() => {
     const span = c.el.querySelector('.apri span');
     span.textContent = testo;
     c.el.querySelector('.apri').title = testo;
-    c.el.querySelector('.fatto').setAttribute('aria-label', `Segna come fatta: ${testo}`);
+    c.el.querySelector('.fatto').setAttribute('aria-label', tr('Segna come fatta: {testo}', { testo }));
     c.el.style.width = c.el.style.height = c.meta * 2 + 'px';
     c.el.style.setProperty('--sfumatura', `linear-gradient(${c.colori})`);
     const n = c.passi.length, sotto = c.el.querySelector('.timer').textContent ? 20 : 0;  // posto per il timer
@@ -227,8 +343,8 @@ const Cellule = (() => {
       }
       Object.assign(b, { mx: x, my: y, mr: r, fatto: v.fatto });
       b.el.style.width = b.el.style.height = r * c.meta * 2 + 'px';
-      b.el.title = v.id === 'altri' ? 'Mostra tutti i passi' : v.testo;
-      b.el.setAttribute('aria-label', v.id === 'altri' ? 'Mostra tutti i passi' : `Passo: ${v.testo}`);
+      b.el.title = v.id === 'altri' ? tr('Mostra tutti gli step') : v.testo;
+      b.el.setAttribute('aria-label', v.id === 'altri' ? tr('Mostra tutti gli step') : tr('Step: {testo}', v));
       if (v.id !== 'altri') b.el.setAttribute('aria-pressed', v.fatto);
       const span = b.el.firstChild, raggio = r * c.meta;
       span.textContent = v.testo;
@@ -346,7 +462,7 @@ const Cellule = (() => {
     const passato = (ora - ultimo) / 1000, dt = Math.min(0.05, Math.max(0, passato));
     ultimo = ora;
     if (!fermo.matches) tempo += dt;
-    let moto = muovi(dt);
+    let moto = Math.max(muovi(dt), muoviDecorative(dt));
     for (const c of cellule) moto = Math.max(moto, muoviPassi(c, dt));
     for (const c of cellule) {
       const k = c.r / c.meta;
@@ -374,6 +490,8 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 
   const PIXEL = `#version 300 es
 precision highp float;
 #define MAX ${MAX}
+#define DECORATIVE ${DECORATIVE}
+#define MEMBRANA_D ${DECORATIVE_MEMBRANA.toFixed(1)}
 #define RIFLESSO ${RIFLESSO.toFixed(2)}
 #define PASSI_PIENI ${PASSI_PIENI.toFixed(2)}
 #define OMBRA ${OMBRA.toFixed(2)}
@@ -385,6 +503,10 @@ uniform int quante;
 uniform vec4 cella[MAX];    // x, y, raggio, colore + 16 * gruppo
 uniform vec3 tinte[16];     // le due tinte della sfumatura: alto e basso
 uniform vec3 tinte2[16];
+uniform int quanteDecorative;
+uniform vec4 decorativa[DECORATIVE];   // x, y, raggio, sfumatura + 16 * famiglia
+uniform vec3 tinteD[16];
+uniform vec3 tinteD2[16];
 uniform sampler2D passi;    // riga 0, per ogni bolla fino a 6 bollicine: x, y, raggio, quanto è fatta; riga 1: urgenza e luce
 out vec4 colore;
 
@@ -504,6 +626,50 @@ void main() {
   vec3 luce = luceColore / max(luceTotale, 0.0001);
   float quantaLuce = 1.0 - exp(-luceTotale * 1.6);
   c = mix(c, luce, quantaLuce * 0.92);
+
+  // Bolle decorative: prima le ombre, poi una membrana per ogni famiglia di colori, infine le bolle
+  float pixelD = 1.0 / densita;
+  float sommaD[8];
+  vec3 gelD[8];
+  for (int f = 0; f < 8; f++) { sommaD[f] = 0.0; gelD[f] = vec3(0.0); }
+  const float KD = 10.0;
+  for (int i = 0; i < quanteDecorative; i++) {
+    vec4 q = decorativa[i];
+    vec2 d = p - q.xy;
+    float l = length(d);
+    if (l > q.z * 1.8 + 60.0) continue;
+    int codice = int(q.w + 0.5), k = codice % 16, f = codice / 16;
+    vec2 o = d - LUCE * (q.z * 0.24 + 3.0);
+    float lontano = max(length(o) - q.z * 0.9, 0.0) / (q.z * 0.17 + 3.0);
+    c = mix(c, mix(tinteD[k], tinteD2[k], 0.6) * 0.95, exp(-lontano * lontano * 0.5) * 0.30 * OMBRA * smoothstep(0.0, 6.0, q.z));
+    float vicinanza = exp(-(l - q.z) / KD) * smoothstep(0.0, 10.0, q.z);
+    sommaD[f] += vicinanza;
+    gelD[f] += vicinanza * mix(tinteD[k], tinteD2[k], smoothstep(-0.8, 0.8, d.y / max(q.z, 1.0)));
+  }
+  float membranaD = 1e9, secondaD = 1e9;
+  int miaD = 0;
+  for (int f = 0; f < 8; f++) {
+    if (sommaD[f] <= 0.0) continue;
+    float m = -KD * log(max(sommaD[f], 1e-20)) - MEMBRANA_D;
+    if (m < membranaD) { secondaD = membranaD; membranaD = m; miaD = f; }
+    else if (m < secondaD) secondaD = m;
+  }
+  membranaD = max(membranaD, (membranaD - secondaD) * 0.5 + 1.5);
+  if (membranaD < pixelD) {
+    vec3 gel = gelD[miaD] / max(sommaD[miaD], 1e-20);
+    vec3 velo = mix(c, mix(gel, vec3(1.0), 0.35), 0.55);
+    velo = mix(velo, gel, exp(min(membranaD, 0.0) / 5.0) * 0.40);
+    velo = mix(velo, vec3(1.0), exp(-abs(membranaD + 1.8) / 1.0) * 0.45);
+    c = mix(c, velo, smoothstep(pixelD, -pixelD, membranaD));
+  }
+  for (int i = 0; i < quanteDecorative; i++) {
+    vec4 q = decorativa[i];
+    vec2 d = p - q.xy;
+    float l = length(d), bordo = l - q.z;
+    if (bordo > pixelD) continue;
+    int k = int(q.w + 0.5) % 16;
+    c = mix(c, caramella(p, d, q.z, bordo, d / max(l, 0.001), tinteD[k], tinteD2[k], 0.0), smoothstep(pixelD, -pixelD, bordo) * smoothstep(0.0, 3.0, q.z));
+  }
   if (mia >= 0) {
     // La membrana più vicina vince; dove due gruppi si sfiorano resta una fessura
     float membrana = 1e9, seconda = 1e9;
@@ -569,7 +735,11 @@ void main() {
   let u, qualita = 1.5, lenti = 0;
   const datiCelle = new Float32Array(MAX * 4), datiTinte = new Float32Array(16 * 3), datiTinte2 = new Float32Array(16 * 3);
   const datiPassi = new Float32Array(MAX * POSTI_MAX * 4 * 2);
+  const datiDecorative = new Float32Array(DECORATIVE * 4), datiTinteD = new Float32Array(16 * 3), datiTinteD2 = new Float32Array(16 * 3);
   const rgbDi = t => [1, 3, 5].map(i => parseInt(t.slice(i, i + 2), 16) / 255);
+
+  const SFONDO = [0.900, 0.888, 0.893];
+  const tenue = t => rgbDi(t).map((v, i) => v + (SFONDO[i] - v) * DECORATIVE_TENUI);
 
   function prepara() {
     const programma = gl.createProgram();
@@ -583,7 +753,7 @@ void main() {
     gl.linkProgram(programma);
     if (!gl.getProgramParameter(programma, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(programma));
     gl.useProgram(programma);
-    u = Object.fromEntries(['schermo', 'densita', 'tempo', 'quante', 'cella', 'tinte', 'tinte2', 'passi'].map(n => [n, gl.getUniformLocation(programma, n)]));
+    u = Object.fromEntries(['schermo', 'densita', 'tempo', 'quante', 'cella', 'tinte', 'tinte2', 'passi', 'quanteDecorative', 'decorativa', 'tinteD', 'tinteD2'].map(n => [n, gl.getUniformLocation(programma, n)]));
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, MAX * POSTI_MAX, 2, 0, gl.RGBA, gl.FLOAT, null);
     for (const lato of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, lato, gl.NEAREST);
@@ -607,8 +777,8 @@ void main() {
       const x = c.x + origine.left, y = c.y + origine.top;
       // Fuori schermo, ma abbastanza lontano da non influire su ciò che si vede
       if (y + c.r < -200 || y - c.r > tela.clientHeight + 200 || n === MAX) continue;
-      let k = tinte.findIndex(t => t.colori[0] === c.colori[0]);
-      if (k < 0) k = tinte.push(c) - 1;
+      let k = tinte.findIndex(t => t.colori[0] === c.colori[0] && t.colori[1] === c.colori[1]);
+      if (k < 0) k = Math.min(tinte.push(c) - 1, 15);
       let g = gruppi.indexOf(c.gruppo);
       if (g < 0) g = gruppi.push(c.gruppo) - 1;
       for (let j = 0; j < POSTI_MAX; j++) {
@@ -622,6 +792,14 @@ void main() {
       datiTinte.set(rgbDi(t.colori[0]), k * 3);
       datiTinte2.set(rgbDi(t.colori[1]), k * 3);
     });
+
+    let m = 0;
+    for (const d of decorative) if (d.r > 0.5 && m < DECORATIVE) datiDecorative.set([d.x + origine.left, d.y + origine.top, d.r, d.tinta + 16 * d.famiglia], m++ * 4);
+    palette.slice(0, 16).forEach((t, k) => { datiTinteD.set(tenue(t.tinte[0]), k * 3); datiTinteD2.set(tenue(t.tinte[1]), k * 3); });
+    gl.uniform1i(u.quanteDecorative, m);
+    gl.uniform4fv(u.decorativa, datiDecorative);
+    gl.uniform3fv(u.tinteD, datiTinteD);
+    gl.uniform3fv(u.tinteD2, datiTinteD2);
 
     gl.uniform2f(u.schermo, tela.clientWidth, h / densita);
     gl.uniform1f(u.densita, densita);
@@ -667,6 +845,7 @@ void main() {
   return {
     disponi,
     aggiornaTimer(leggi) { for (const c of cellule) if (c.viva) scriviTimer(c, leggi(c.id)); },
+    quanteDecorative: () => decorative.filter(d => d.viva).length,
     mostra() { visibile = true; tela.hidden = false; },
     nascondi() { visibile = false; tela.hidden = true; }
   };

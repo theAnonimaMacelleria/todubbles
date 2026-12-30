@@ -1,0 +1,3 @@
+firebase-*.js: Firebase JavaScript SDK 13.5.1, Google LLC, licenza Apache 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+  Copiati da https://www.gstatic.com/firebasejs/13.5.1/ cambiando solo l'indirizzo con cui si richiamano tra loro.
+qrcode.js: qrcode-generator 2.0.4, Kazuhiko Arase, licenza MIT (https://opensource.org/licenses/MIT).
