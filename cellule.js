@@ -505,8 +505,7 @@ void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 
 
   const PIXEL = `#version 300 es
 precision highp float;
-#define MAX ${MAX}
-#define DECORATIVE ${DECORATIVE}
+precision highp sampler2D;   // senza, i telefoni leggono i dati con poca precisione
 #define MEMBRANA_D ${DECORATIVE_MEMBRANA.toFixed(1)}
 #define RIFLESSO ${RIFLESSO.toFixed(2)}
 #define PASSI_PIENI ${PASSI_PIENI.toFixed(2)}
@@ -516,14 +515,20 @@ uniform vec2 schermo;       // dimensioni in pixel CSS
 uniform float densita;      // pixel reali per pixel CSS
 uniform float tempo;
 uniform int quante;
-uniform vec4 cella[MAX];    // x, y, raggio, colore + 16 * gruppo
-uniform vec3 tinte[16];     // le due tinte della sfumatura: alto e basso
-uniform vec3 tinte2[16];
 uniform int quanteDecorative;
-uniform vec4 decorativa[DECORATIVE];   // x, y, raggio, sfumatura + 16 * famiglia
-uniform vec3 tinteD[16];
-uniform vec3 tinteD2[16];
-uniform sampler2D passi;    // riga 0, per ogni bolla fino a 6 bollicine: x, y, raggio, quanto è fatta; riga 1: urgenza e luce
+// Tutti gli altri dati stanno in una texture: molti telefoni accettano solo 224 uniform. Una riga per tipo:
+//   0  per ogni bolla fino a 6 bollicine: x, y, raggio, quanto è fatta
+//   1  per ogni bolla: urgenza e luce
+//   2  per ogni bolla: x, y, raggio, colore + 16 * gruppo
+//   3  per ogni bolla decorativa: x, y, raggio, sfumatura + 16 * famiglia
+//   4  tinte, 16 per tipo: bolle in alto, in basso, decorative in alto, in basso
+uniform sampler2D dati;
+vec4 cella(int i) { return texelFetch(dati, ivec2(i, 2), 0); }
+vec4 decorativa(int i) { return texelFetch(dati, ivec2(i, 3), 0); }
+vec3 tinte(int k) { return texelFetch(dati, ivec2(k, 4), 0).rgb; }
+vec3 tinte2(int k) { return texelFetch(dati, ivec2(k + 16, 4), 0).rgb; }
+vec3 tinteD(int k) { return texelFetch(dati, ivec2(k + 32, 4), 0).rgb; }
+vec3 tinteD2(int k) { return texelFetch(dati, ivec2(k + 48, 4), 0).rgb; }
 out vec4 colore;
 
 float grana(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; }
@@ -540,7 +545,7 @@ vec3 secondoUrgenza(vec3 t, float urgenza) {
 vec3 bollicine(vec3 c, vec2 p, int mia, vec3 a, vec3 b) {
   float pixel = 1.0 / densita;
   for (int j = 0; j < 6; j++) {
-    vec4 s = texelFetch(passi, ivec2(mia * 6 + j, 0), 0);
+    vec4 s = texelFetch(dati, ivec2(mia * 6 + j, 0), 0);
     if (s.z < 1.0) continue;
     vec2 d = p - s.xy;
     float bordo = length(d) - s.z;
@@ -605,15 +610,16 @@ void main() {
   vec3 aloneColore = vec3(0.0);
   const float K = 20.0;
   for (int i = 0; i < quante; i++) {
-    vec2 d = p - cella[i].xy;
-    float r = cella[i].z;
+    vec4 bolla = cella(i);
+    vec2 d = p - bolla.xy;
+    float r = bolla.z;
     float potenza = dot(d, d) - r * r;
     if (potenza < minimo) { minimo = potenza; mia = i; }
-    int codice = int(cella[i].w + 0.5), k = codice % 16, g = codice / 16;
+    int codice = int(bolla.w + 0.5), k = codice % 16, g = codice / 16;
     tintaGruppo[g] = k;
     float vicinanza = exp(-(length(d) - r) / K) * smoothstep(0.0, 20.0, r);
     somma[g] += vicinanza;
-    vec2 stato = texelFetch(passi, ivec2(i, 1), 0).xy;
+    vec2 stato = texelFetch(dati, ivec2(i, 1), 0).xy;
     urgenzaGruppo[g] += vicinanza * stato.x;
     quotaGruppo[g] += vicinanza * d.y / max(r, 1.0);
     if (r > 1.0) {
@@ -622,13 +628,13 @@ void main() {
       float lontano = max(length(o) - r * 0.95, 0.0) / (r * 0.17 + 5.0);
       float q = exp(-lontano * lontano * 0.5);
       q *= 1.0 - stato.y;   // chi emette luce non fa ombra
-      aloneColore += secondoUrgenza(mix(tinte[k], tinte2[k], smoothstep(-0.2, 0.9, o.y / r)), stato.x) * q;
+      aloneColore += secondoUrgenza(mix(tinte(k), tinte2(k), smoothstep(-0.2, 0.9, o.y / r)), stato.x) * q;
       alonePeso += q;
       if (stato.y > 0.01) {
         // Luce intorno alle bolle super urgenti: un bagliore vicino e uno largo, che pulsano
         float fuori = max(length(d) - r, 0.0) / r, battito = 0.80 + 0.20 * sin(tempo * 2.4 + float(i));
         float l = stato.y * battito * (0.65 * exp(-fuori * 7.0) + 0.55 * exp(-fuori * 2.2));
-        luceColore += mix(secondoUrgenza(mix(tinte[k], tinte2[k], smoothstep(-1.0, 1.0, d.y / r)), 1.0), vec3(1.0), 0.30 * exp(-fuori * 9.0)) * l;
+        luceColore += mix(secondoUrgenza(mix(tinte(k), tinte2(k), smoothstep(-1.0, 1.0, d.y / r)), 1.0), vec3(1.0), 0.30 * exp(-fuori * 9.0)) * l;
         luceTotale += l;
       }
       // Ombra più corta, che la bolla lascia sulla propria membrana
@@ -650,17 +656,17 @@ void main() {
   for (int f = 0; f < 8; f++) { sommaD[f] = 0.0; gelD[f] = vec3(0.0); }
   const float KD = 10.0;
   for (int i = 0; i < quanteDecorative; i++) {
-    vec4 q = decorativa[i];
+    vec4 q = decorativa(i);
     vec2 d = p - q.xy;
     float l = length(d);
     if (l > q.z * 1.8 + 60.0) continue;
     int codice = int(q.w + 0.5), k = codice % 16, f = codice / 16;
     vec2 o = d - LUCE * (q.z * 0.24 + 3.0);
     float lontano = max(length(o) - q.z * 0.9, 0.0) / (q.z * 0.17 + 3.0);
-    c = mix(c, mix(tinteD[k], tinteD2[k], 0.6) * 0.95, exp(-lontano * lontano * 0.5) * 0.30 * OMBRA * smoothstep(0.0, 6.0, q.z));
+    c = mix(c, mix(tinteD(k), tinteD2(k), 0.6) * 0.95, exp(-lontano * lontano * 0.5) * 0.30 * OMBRA * smoothstep(0.0, 6.0, q.z));
     float vicinanza = exp(-(l - q.z) / KD) * smoothstep(0.0, 10.0, q.z);
     sommaD[f] += vicinanza;
-    gelD[f] += vicinanza * mix(tinteD[k], tinteD2[k], smoothstep(-0.8, 0.8, d.y / max(q.z, 1.0)));
+    gelD[f] += vicinanza * mix(tinteD(k), tinteD2(k), smoothstep(-0.8, 0.8, d.y / max(q.z, 1.0)));
   }
   float membranaD = 1e9, secondaD = 1e9;
   int miaD = 0;
@@ -679,12 +685,12 @@ void main() {
     c = mix(c, velo, smoothstep(pixelD, -pixelD, membranaD));
   }
   for (int i = 0; i < quanteDecorative; i++) {
-    vec4 q = decorativa[i];
+    vec4 q = decorativa(i);
     vec2 d = p - q.xy;
     float l = length(d), bordo = l - q.z;
     if (bordo > pixelD) continue;
     int k = int(q.w + 0.5) % 16;
-    c = mix(c, caramella(p, d, q.z, bordo, d / max(l, 0.001), tinteD[k], tinteD2[k], 0.0), smoothstep(pixelD, -pixelD, bordo) * smoothstep(0.0, 3.0, q.z));
+    c = mix(c, caramella(p, d, q.z, bordo, d / max(l, 0.001), tinteD(k), tinteD2(k), 0.0), smoothstep(pixelD, -pixelD, bordo) * smoothstep(0.0, 3.0, q.z));
   }
   if (mia >= 0) {
     // La membrana più vicina vince; dove due gruppi si sfiorano resta una fessura
@@ -697,12 +703,13 @@ void main() {
       else if (m < seconda) seconda = m;
     }
     membrana = max(membrana, (membrana - seconda) * 0.5 + 3.0);
-    int kg = tintaGruppo[mio], km = int(cella[mia].w + 0.5) % 16;
+    vec4 mia4 = cella(mia);
+    int kg = tintaGruppo[mio], km = int(mia4.w + 0.5) % 16;
     float pixel = 1.0 / densita;
     float dentro = smoothstep(pixel, -pixel, membrana);
 
     // 2. Forma della cellula: cerchio tagliato dalle vicine, con gli angoli morbidi
-    vec3 io = cella[mia].xyz;
+    vec3 io = mia4.xyz;
     float morbido = clamp(io.z * 0.10, 1.0, 14.0);
     vec2 daCentro = p - io.xy;
     float dist = length(daCentro);
@@ -711,10 +718,11 @@ void main() {
     vec2 verso = daCentro / max(dist, 0.001) * peso;
     if (dist < io.z + 4.0) for (int j = 0; j < quante; j++) {
       if (j == mia) continue;
-      vec2 asse = cella[j].xy - io.xy;
+      vec4 altra = cella(j);
+      vec2 asse = altra.xy - io.xy;
       float l = max(length(asse), 0.001);
-      vec2 q = p - cella[j].xy;
-      float parete = (minimo - (dot(q, q) - cella[j].z * cella[j].z)) / (2.0 * l);
+      vec2 q = p - altra.xy;
+      float parete = (minimo - (dot(q, q) - altra.z * altra.z)) / (2.0 * l);
       peso = exp(max(parete, -300.0) / morbido);
       totale += peso;
       verso += asse / l * peso;
@@ -723,7 +731,7 @@ void main() {
     verso /= totale;
 
     // 3. Membrana: gel traslucido del colore del gruppo, più chiaro sul contorno
-    vec3 gel = secondoUrgenza(mix(tinte[kg], tinte2[kg], smoothstep(-0.8, 0.8, quotaGruppo[mio] / max(somma[mio], 1e-20))),
+    vec3 gel = secondoUrgenza(mix(tinte(kg), tinte2(kg), smoothstep(-0.8, 0.8, quotaGruppo[mio] / max(somma[mio], 1e-20))),
       urgenzaGruppo[mio] / max(somma[mio], 1e-20));
     float spessore = exp(min(membrana, 0.0) / 6.0);
     vec3 velo = mix(c, mix(gel, vec3(1.0), 0.45), 0.62);
@@ -734,8 +742,8 @@ void main() {
     c = mix(c, velo, dentro);
 
     // 4. La bolla e le sue bollicine
-    vec2 mioStato = texelFetch(passi, ivec2(mia, 1), 0).xy;
-    vec3 sopra = secondoUrgenza(tinte[km], mioStato.x), sotto = secondoUrgenza(tinte2[km], mioStato.x);
+    vec2 mioStato = texelFetch(dati, ivec2(mia, 1), 0).xy;
+    vec3 sopra = secondoUrgenza(tinte(km), mioStato.x), sotto = secondoUrgenza(tinte2(km), mioStato.x);
     vec3 pasta = caramella(p, daCentro, io.z, bordo, verso, sopra, sotto, mioStato.y);
     // Chi emette luce ha il bordo incandescente; le altre bolle ne ricevono un po'
     pasta = mix(pasta, vec3(1.0, 0.98, 0.94), mioStato.y * 0.75 * exp(min(bordo, 0.0) / (io.z * 0.07)));
@@ -749,9 +757,9 @@ void main() {
 
   let gl = tela.getContext('webgl2', { antialias: false, alpha: false });
   let u, qualita = 1.5, lenti = 0;
-  const datiCelle = new Float32Array(MAX * 4), datiTinte = new Float32Array(16 * 3), datiTinte2 = new Float32Array(16 * 3);
-  const datiPassi = new Float32Array(MAX * POSTI_MAX * 4 * 2);
-  const datiDecorative = new Float32Array(DECORATIVE * 4), datiTinteD = new Float32Array(16 * 3), datiTinteD2 = new Float32Array(16 * 3);
+  const LARGA = MAX * POSTI_MAX, RIGHE = 5;   // la texture dei dati: le righe sono descritte nello shader
+  const dati = new Float32Array(LARGA * RIGHE * 4);
+  const metti = (riga, i, valori) => dati.set(valori, (riga * LARGA + i) * 4);
   const rgbDi = t => [1, 3, 5].map(i => parseInt(t.slice(i, i + 2), 16) / 255);
 
   const SFONDO = [0.900, 0.888, 0.893];
@@ -769,9 +777,9 @@ void main() {
     gl.linkProgram(programma);
     if (!gl.getProgramParameter(programma, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(programma));
     gl.useProgram(programma);
-    u = Object.fromEntries(['schermo', 'densita', 'tempo', 'quante', 'cella', 'tinte', 'tinte2', 'passi', 'quanteDecorative', 'decorativa', 'tinteD', 'tinteD2'].map(n => [n, gl.getUniformLocation(programma, n)]));
+    u = Object.fromEntries(['schermo', 'densita', 'tempo', 'quante', 'quanteDecorative', 'dati'].map(n => [n, gl.getUniformLocation(programma, n)]));
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, MAX * POSTI_MAX, 2, 0, gl.RGBA, gl.FLOAT, null);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, LARGA, RIGHE, 0, gl.RGBA, gl.FLOAT, null);
     for (const lato of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, lato, gl.NEAREST);
   }
 
@@ -799,33 +807,27 @@ void main() {
       if (g < 0) g = gruppi.push(c.gruppo) - 1;
       for (let j = 0; j < POSTI_MAX; j++) {
         const b = c.passi[j];
-        datiPassi.set(b ? [x + b.dx * c.r, y + b.dy * c.r, b.r * c.r, b.f] : [0, 0, 0, 0], (n * POSTI_MAX + j) * 4);
+        metti(0, n * POSTI_MAX + j, b ? [x + b.dx * c.r, y + b.dy * c.r, b.r * c.r, b.f] : [0, 0, 0, 0]);
       }
-      datiPassi.set([c.urgenza, c.luce], (MAX * POSTI_MAX + n) * 4);
-      datiCelle.set([x, y, c.r, k + 16 * Math.min(g, 15)], n++ * 4);
+      metti(1, n, [c.urgenza, c.luce]);
+      metti(2, n++, [x, y, c.r, k + 16 * Math.min(g, 15)]);
     }
     tinte.slice(0, 16).forEach((t, k) => {
-      datiTinte.set(rgbDi(t.colori[0]), k * 3);
-      datiTinte2.set(rgbDi(t.colori[1]), k * 3);
+      metti(4, k, rgbDi(t.colori[0]));
+      metti(4, k + 16, rgbDi(t.colori[1]));
     });
 
     let m = 0;
-    for (const d of decorative) if (d.r > 0.5 && m < DECORATIVE) datiDecorative.set([d.x + origine.left, d.y + origine.top, d.r, d.tinta + 16 * d.famiglia], m++ * 4);
-    palette.slice(0, 16).forEach((t, k) => { datiTinteD.set(tenue(t.tinte[0]), k * 3); datiTinteD2.set(tenue(t.tinte[1]), k * 3); });
+    for (const d of decorative) if (d.r > 0.5 && m < DECORATIVE) metti(3, m++, [d.x + origine.left, d.y + origine.top, d.r, d.tinta + 16 * d.famiglia]);
+    palette.slice(0, 16).forEach((t, k) => { metti(4, k + 32, tenue(t.tinte[0])); metti(4, k + 48, tenue(t.tinte[1])); });
     gl.uniform1i(u.quanteDecorative, m);
-    gl.uniform4fv(u.decorativa, datiDecorative);
-    gl.uniform3fv(u.tinteD, datiTinteD);
-    gl.uniform3fv(u.tinteD2, datiTinteD2);
 
     gl.uniform2f(u.schermo, tela.clientWidth, h / densita);
     gl.uniform1f(u.densita, densita);
     gl.uniform1f(u.tempo, tempo);
     gl.uniform1i(u.quante, n);
-    gl.uniform4fv(u.cella, datiCelle);
-    gl.uniform1i(u.passi, 0);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAX * POSTI_MAX, 2, gl.RGBA, gl.FLOAT, datiPassi);
-    gl.uniform3fv(u.tinte, datiTinte);
-    gl.uniform3fv(u.tinte2, datiTinte2);
+    gl.uniform1i(u.dati, 0);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, LARGA, RIGHE, gl.RGBA, gl.FLOAT, dati);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
