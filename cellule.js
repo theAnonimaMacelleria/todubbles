@@ -38,10 +38,12 @@ const Cellule = (() => {
   const SFOCATE_QUANTE = 12;
   const SFOCATE_RAGGI = [0.05, 0.17]; // dalla più piccola alla più grande, rispetto allo schermo
   const SFOCATE_MOVIMENTO = 1;       // 0 ferme, 2 il doppio più veloci
+  const SATURAZIONE_TOCCO = 1.15;    // colori più accesi su telefoni e tablet, dove sembrano sbiaditi: 1 come sul computer
   const CORPO_MINIMO = 12;      // carattere più piccolo, in pixel
 
   const area = document.getElementById('area');
   const tela = document.getElementById('tela');
+  const tocco = matchMedia('(hover: none) and (pointer: coarse)');   // telefoni e tablet
   const fermo = matchMedia('(prefers-reduced-motion: reduce)');
   const casuale = (a, b) => a + Math.random() * (b - a);
   const smorza = (dt, velocita) => 1 - Math.exp(-dt * velocita);
@@ -522,6 +524,7 @@ uniform float tempo;
 uniform int quante;
 uniform int quanteDecorative;
 uniform int quanteSfocate;
+uniform float saturazione;
 // Tutti gli altri dati stanno in una texture: molti telefoni accettano solo 224 uniform. Una riga per tipo:
 //   0  per ogni bolla fino a 6 bollicine: x, y, raggio, quanto è fatta
 //   1  per ogni bolla: urgenza e luce
@@ -768,6 +771,7 @@ void main() {
     pasta = bollicine(pasta, p, mia, sopra, sotto);
     c = mix(c, pasta, smoothstep(pixel, -pixel, bordo) * smoothstep(1.0, 8.0, io.z));
   }
+  c = clamp(mix(vec3(dot(c, vec3(0.30, 0.59, 0.11))), c, saturazione), 0.0, 1.0);
   c += grana(gl_FragCoord.xy) / 200.0;   // evita le fasce nelle sfumature
   colore = vec4(c, 1.0);
 }`;
@@ -794,7 +798,7 @@ void main() {
     gl.linkProgram(programma);
     if (!gl.getProgramParameter(programma, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(programma));
     gl.useProgram(programma);
-    u = Object.fromEntries(['schermo', 'densita', 'tempo', 'quante', 'quanteDecorative', 'quanteSfocate', 'dati'].map(n => [n, gl.getUniformLocation(programma, n)]));
+    u = Object.fromEntries(['schermo', 'densita', 'tempo', 'quante', 'quanteDecorative', 'quanteSfocate', 'saturazione', 'dati'].map(n => [n, gl.getUniformLocation(programma, n)]));
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, LARGA, RIGHE, 0, gl.RGBA, gl.FLOAT, null);
     for (const lato of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, lato, gl.NEAREST);
@@ -858,6 +862,7 @@ void main() {
     for (const d of decorative) if (d.r > 0.5 && m < DECORATIVE) metti(3, m++, [d.x + origine.left, d.y + origine.top, d.r, d.tinta + 16 * d.famiglia]);
     palette.slice(0, 16).forEach((t, k) => { metti(4, k + 32, tenue(t.tinte[0])); metti(4, k + 48, tenue(t.tinte[1])); });
     gl.uniform1i(u.quanteDecorative, m);
+    gl.uniform1f(u.saturazione, tocco.matches ? SATURAZIONE_TOCCO : 1);
     gl.uniform1i(u.quanteSfocate, preparaSfocate());
 
     gl.uniform2f(u.schermo, tela.clientWidth, h / densita);
