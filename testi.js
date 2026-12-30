@@ -67,6 +67,7 @@ const TESTI = {
   'Entro 12h': ['Within 12h', 'En 12 h', 'Sous 12 h', 'In 12 Std.', 'В течение 12 ч', '12 घंटे में', '12時間以内', '12 小时内', 'خلال 12 ساعة', 'ف 12 ساعة'],
   'Entro 24h': ['Within 24h', 'En 24 h', 'Sous 24 h', 'In 24 Std.', 'В течение 24 ч', '24 घंटे में', '24時間以内', '24 小时内', 'خلال 24 ساعة', 'ف 24 ساعة'],
   'Entro x giorni': ['Within x days', 'En x días', 'Sous x jours', 'In x Tagen', 'В течение x дней', 'x दिनों में', 'x日以内', 'x 天内', 'خلال x أيام', 'ف x أيام'],
+  'Entro la settimana prossima': ['By next week', 'Hasta la semana que viene', 'D’ici la semaine prochaine', 'Bis nächste Woche', 'До конца следующей недели', 'अगले हफ़्ते तक', '来週中', '下周内', 'حتى الأسبوع القادم', 'حتى السيمانة الجاية'],
   'Entro la settimana': ['This week', 'Esta semana', 'Cette semaine', 'Diese Woche', 'На этой неделе', 'इस हफ़्ते', '今週中', '本周内', 'هذا الأسبوع', 'هاد السيمانة'],
   'Entro il mese': ['This month', 'Este mes', 'Ce mois-ci', 'Diesen Monat', 'В этом месяце', 'इस महीने', '今月中', '本月内', 'هذا الشهر', 'هاد الشهر'],
   'Entro il mese di…': ['By the end of…', 'Antes de fin de…', 'Avant la fin de…', 'Bis Ende…', 'До конца месяца…', 'महीने के अंत तक…', '月末まで…', '某月底前…', 'قبل نهاية شهر…', 'قبل ما يسالي شهر…'],
@@ -77,6 +78,7 @@ const TESTI = {
   'Scade {data}': ['Due {data}', 'Vence el {data}', 'Échéance : {data}', 'Fällig: {data}', 'Срок: {data}', 'समय-सीमा: {data}', '期限: {data}', '截止时间：{data}', 'الموعد: {data}', 'الأجل: {data}'],
   'Scaduta {data}': ['Was due {data}', 'Venció el {data}', 'Échéance passée : {data}', 'War fällig: {data}', 'Срок истёк: {data}', 'समय-सीमा बीत गई: {data}', '期限切れ: {data}', '已过期：{data}', 'انتهى الموعد: {data}', 'الأجل فات: {data}'],
   '{n}h': ['{n}h', '{n}h', '{n}h', '{n}h', '{n}ч', '{n}घं', '{n}時間', '{n}小时', '{n}س', '{n}س'],
+  '{n}m': ['{n}m', '{n}m', '{n}m', '{n}m', '{n}м', '{n}मि', '{n}分', '{n}分', '{n}د', '{n}د'],
   '{n}g': ['{n}d', '{n}d', '{n}j', '{n}T', '{n}д', '{n}दि', '{n}日', '{n}天', '{n}ي', '{n}ي'],
   // Bolle
   'Segna come fatta: {testo}': ['Mark as done: {testo}', 'Marcar como hecha: {testo}', 'Marquer comme faite : {testo}', 'Als erledigt markieren: {testo}', 'Отметить выполненной: {testo}', 'पूरा हुआ चिह्नित करें: {testo}', '完了にする: {testo}', '标记为已完成：{testo}', 'وضع علامة مكتملة: {testo}', 'علّم بلي تكملات: {testo}'],

@@ -23,7 +23,6 @@ const Cellule = (() => {
     [[-0.54, 0.31, 0.3], [-0.04, 0.67, 0.27], [0.6, 0.37, 0.23], [0.16, 0.21, 0.2], [0.74, -0.04, 0.16]],
     [[-0.57, 0.3, 0.29], [-0.09, 0.67, 0.27], [0.64, 0.26, 0.24], [0.16, 0.22, 0.21], [0.4, 0.65, 0.18], [0.78, -0.14, 0.15]]];
   const POSTI_MAX = 6;
-  const TESTO_SCURO = 0.45;     // sotto questa urgenza la bolla è così chiara che il testo diventa scuro
   // Bolle decorative: piccole, senza testo, riempiono lo spazio finché le attività sono poche
   const DECORATIVE = 90;        // quante al massimo, su uno schermo grande
   const DECORATIVE_FINO_A = 25; // con questo numero di attività sono sparite tutte
@@ -59,7 +58,7 @@ const Cellule = (() => {
   /* ---------- Contenuto ---------- */
 
   // voci: [{ passi: [{ id, testo, fatto }], id, testo, peso, colori: ['#rrggbb', '#rrggbb'], gruppo,
-  //          urgenza: da 0 a 1, luce: vero se la bolla deve brillare, timer: testo accanto al cerchietto }]
+  //          urgenza: da 0 a 1, luce: vero se la bolla deve brillare, timer: testi del conto alla rovescia, dal più lungo }]
   // aperte: quante attività ci sono in tutto, anche se filtrate; colori: [{ tinte, famiglia }] per le bolle decorative
   function disponi(voci, { apri, completa, spunta, aperte, colori }) {
     const scorreva = scorre;
@@ -82,7 +81,6 @@ const Cellule = (() => {
       c.colori = v.colori;
       c.urgenzaMeta = v.urgenza;
       c.luceMeta = v.luce ? 1 : 0;
-      c.el.classList.toggle('tenue', v.chiara || v.urgenza < TESTO_SCURO);
       c.meta = RAGGIO * Math.sqrt(v.peso) * scala;
       disponiPassi(c, v.passi, apri, spunta);
       scriviTimer(c, v.timer);
@@ -294,10 +292,17 @@ const Cellule = (() => {
     return el;
   }
 
-  function scriviTimer(c, testo) {
+  function scriviTimer(c, testi) {
+    const chiave = testi.join('|') + c.meta + document.fonts.status;
+    if (c.timer === chiave) return;
+    c.timer = chiave;
     const el = c.el.querySelector('.timer');
-    if (el.textContent !== testo) el.textContent = testo;
-    el.style.fontSize = Math.min(20, Math.max(12, c.meta * 0.15)) + 'px';
+    el.style.fontSize = Math.min(18, Math.max(12, c.meta * 0.14)) + 'px';
+    el.textContent = '';
+    for (const t of testi) {
+      el.textContent = t;
+      if (el.offsetWidth <= c.meta * 1.3) break;
+    }
   }
 
   function scriviEtichetta(c, testo, descrizione) {
@@ -547,7 +552,7 @@ float grana(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.54
 vec3 secondoUrgenza(vec3 t, float urgenza) {
   float grigio = dot(t, vec3(0.30, 0.59, 0.11));
   vec3 acceso = clamp(grigio + (t - grigio) * 1.5, 0.0, 1.0);
-  vec3 spento = mix(t, vec3(0.900, 0.888, 0.893), 0.82);
+  vec3 spento = mix(t, vec3(0.900, 0.888, 0.893), 0.62);
   return urgenza > 0.6 ? mix(t, acceso, (urgenza - 0.6) / 0.4) : mix(spento, t, urgenza / 0.6);
 }
 

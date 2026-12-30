@@ -169,12 +169,10 @@ main { flex: 1; display: flex; flex-direction: column; padding: 0 var(--margine)
   color: var(--chiaro);
   pointer-events: none;
 }
-/* Bolle poco urgenti: quasi del colore dello sfondo, quindi il testo diventa scuro */
-.cellula.tenue { color: var(--inchiostro); }
 .cellula button { pointer-events: auto; }
 .testata { display: flex; flex-direction: column; align-items: center; }
-/* Il timer sta sotto il testo; cifre larghe uguali, così non balla ogni secondo */
-.timer { margin-top: 5px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Il conto alla rovescia sta sotto il testo */
+.timer { margin-top: 5px; font-family: "Montserrat", Arial, sans-serif; -webkit-text-stroke: .5px; transform: scaleX(var(--stretto)); line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .timer:empty { display: none; }
 /* Testi un po' trasparenti, così prendono il colore della bolla */
 .apri span, .passo span { opacity: .9; }

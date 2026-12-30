@@ -89,8 +89,6 @@ function sfuma(colore) {
   const canale = n => Math.round(255 * (l2 - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)))).toString(16).padStart(2, '0');
   return [colore, '#' + canale(0) + canale(8) + canale(4)];
 }
-// Su un colore scelto molto chiaro il testo diventa scuro
-const chiara = c => COLORE_LIBERO.test(c.colore) && rgb(c.colore).reduce((t, v, i) => t + v * [.299, .587, .114][i], 0) > 190;
 function colora(el, categoria) {
   el.classList.add('colorato');
   el.style.setProperty('--sfumatura', `linear-gradient(${tinte(categoria)})`);
@@ -103,6 +101,9 @@ const nomeMese = new Intl.DateTimeFormat(LOCALE, { month: 'long' });
 const MESI = Array.from({ length: 12 }, (_, m) => nomeMese.format(new Date(2026, m, 1)));
 const fineMese = (anno, mese) => new Date(anno, mese + 1, 1).getTime() - 1;
 
+// La settimana finisce la domenica sera
+const fineSettimana = (d, dopo) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + (7 - d.getDay()) % 7 + 1 + dopo * 7).getTime() - 1;
+
 // scadenza(adesso, numero): fino a quando c'è tempo. Senza scadenza l'urgenza non cambia mai
 const URGENZE = {
   super: { nome: tr('Super urgente') },
@@ -111,7 +112,8 @@ const URGENZE = {
   h24: { nome: tr('Entro 24h'), scadenza: d => d.getTime() + 24 * ORA },
   giorni: { nome: tr('Entro x giorni'), scadenza: (d, x) => d.getTime() + x * GIORNO },
   giorno: { nome: tr('Entro il giorno…'), scadenza: (d, fine) => fine },
-  settimana: { nome: tr('Entro la settimana'), scadenza: d => new Date(d.getFullYear(), d.getMonth(), d.getDate() + (7 - d.getDay()) % 7 + 1).getTime() - 1 },
+  settimana: { nome: tr('Entro la settimana'), scadenza: d => fineSettimana(d, 0) },
+  prossimaSettimana: { nome: tr('Entro la settimana prossima'), scadenza: d => fineSettimana(d, 1) },
   mese: { nome: tr('Entro il mese'), scadenza: d => fineMese(d.getFullYear(), d.getMonth()) },
   // Un mese già passato è quello dell'anno prossimo
   meseScelto: { nome: tr('Entro il mese di…'), scadenza: (d, m) => fineMese(d.getFullYear() + (m < d.getMonth() ? 1 : 0), m) },
@@ -174,15 +176,14 @@ function riprogramma(a) {
 }
 
 // Il tempo che resta, scritto nella bolla
+// Dal testo più lungo al più corto: la bolla mostra il primo che ci sta
 function timer(a) {
-  if (!a?.urgenza?.scadenza) return '';
-  if (scaduta(a)) return tr('Scaduta');
-  const secondi = Math.floor((a.urgenza.scadenza - Date.now()) / 1000);
-  const due = n => String(n).padStart(2, '0');
-  const giorni = Math.floor(secondi / 86400), ore = Math.floor(secondi / 3600) % 24;
-  if (giorni >= 30) return tr('{n}g', { n: giorni });
-  if (giorni) return `${tr('{n}g', { n: giorni })} ${tr('{n}h', { n: ore })}`;
-  return `${ore}:${due(Math.floor(secondi / 60) % 60)}:${due(secondi % 60)}`;
+  if (!a?.urgenza?.scadenza) return [];
+  if (scaduta(a)) return [tr('Scaduta')];
+  const minuti = Math.max(1, Math.ceil((a.urgenza.scadenza - Date.now()) / 60e3));
+  const g = tr('{n}g', { n: Math.floor(minuti / 1440) }), h = tr('{n}h', { n: Math.floor(minuti / 60) % 24 }), m = tr('{n}m', { n: minuti % 60 });
+  if (minuti >= 1440) return [`${g} ${h} ${m}`, `${g} ${h}`, g];
+  return [`${g} ${h} ${m}`, `${h} ${m}`, minuti >= 60 ? h : m];
 }
 
 // Quanto l'urgenza ingrandisce la bolla: da 0.7 a 1.8 volte l'area data dall'importanza
@@ -271,7 +272,7 @@ function disegnaCellule() {
     const c = categoriaDi(a);
     // Con dei passi la bolla cresce, per contenerli
     const peso = a.peso * ingrandisce(a) + Math.min(7, passiDi(a).length * 1.3);
-    return { chiara: chiara(c), urgenza: livello(a), luce: a.urgenza?.tipo === 'super', timer: timer(a), id: a.id, testo: a.testo, descrizione: a.descrizione ?? '', peso, passi: passiDi(a), colori: tinte(c), gruppo: c.id };
+    return { urgenza: livello(a), luce: a.urgenza?.tipo === 'super', timer: timer(a), id: a.id, testo: a.testo, descrizione: a.descrizione ?? '', peso, passi: passiDi(a), colori: tinte(c), gruppo: c.id };
   }), { apri: apriScheda, completa, spunta, aperte: daFare.length,
     colori: Object.entries(COLORI).map(([nome, tinte]) => ({ tinte, famiglia: SIMILI.findIndex(s => s.includes(nome)) })) });
 }
@@ -348,7 +349,7 @@ const filtroCategorie = creaFiltro({
 // I pallini mostrano come l'urgenza spegne o accende un colore
 const vociUrgenze = Object.entries(URGENZE).map(([id, { nome, scadenza }]) => {
   const forza = id === 'super' ? 1 : id === 'giorni' || id === 'giorno' || id === 'meseScelto' ? null : scadenza ? livelloTra(
-    { h8: 8, h12: 12, h24: 24, settimana: 168, mese: 720, anno: 8760 }[id] * ORA) : 0;
+    { h8: 8, h12: 12, h24: 24, settimana: 168, prossimaSettimana: 336, mese: 720, anno: 8760 }[id] * ORA) : 0;
   return { id, nome, pallino: () => {
     const p = crea('i', { className: id === 'super' ? 'luce' : '' });
     p.style.background = `color-mix(in srgb, #ff5a52 ${Math.round((forza ?? NORMALE) * 100)}%, #ebe8e9)`;
