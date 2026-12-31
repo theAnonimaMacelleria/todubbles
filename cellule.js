@@ -1,7 +1,7 @@
 'use strict';
 
 // Le cellule: movimento, disegno (WebGL 2) ed etichette.
-// app.js usa solo Cellule.disponi(), Cellule.aggiornaTimer(), Cellule.mostra() e Cellule.nascondi().
+// app.js usa solo Cellule.disponi(), Cellule.aggiornaTimer(), Cellule.mostra(), Cellule.nascondi() e Cellule.aOgniFotogramma().
 const Cellule = (() => {
   const MAX = 160;              // cellule disegnabili insieme sullo schermo
   const RAGGIO =52;            // raggio minimo, in pixel, di un'attività poco importante
@@ -53,7 +53,7 @@ const Cellule = (() => {
   let larghezza = 0, altezza = 0, scala = 1;
   let fasce = new Map();        // quando la pagina scorre: gruppo -> { da, a }
   let scorre = false;           // le attività non stanno in una sola schermata
-  let attiva = false, visibile = false, ultimo = 0, tempo = 0;
+  let attiva = false, visibile = false, primaDelDisegno = null, ultimo = 0, tempo = 0;
 
   /* ---------- Contenuto ---------- */
 
@@ -486,13 +486,13 @@ const Cellule = (() => {
   }
 
   function fotogramma(ora) {
-    if (!visibile) { attiva = false; return; }
     const passato = (ora - ultimo) / 1000, dt = Math.min(0.05, Math.max(0, passato));
     ultimo = ora;
     if (!fermo.matches) tempo += dt;
-    let moto = Math.max(muovi(dt), muoviDecorative(dt));
-    for (const c of cellule) moto = Math.max(moto, muoviPassi(c, dt));
-    for (const c of cellule) {
+    primaDelDisegno?.(ora);
+    let moto = visibile ? Math.max(muovi(dt), muoviDecorative(dt)) : 0;
+    if (visibile) for (const c of cellule) moto = Math.max(moto, muoviPassi(c, dt));
+    if (visibile) for (const c of cellule) {
       const k = c.r / c.meta;
       c.el.style.transform = `translate(${c.x - c.meta}px, ${c.y - c.meta}px) scale(${k})`;
       c.el.style.opacity = Math.min(1, Math.max(0, (k - 0.5) * 3));
@@ -504,7 +504,7 @@ const Cellule = (() => {
   }
 
   function avvia() {
-    if (attiva || !visibile) return;
+    if (attiva) return;
     attiva = true;
     ultimo = performance.now();
     requestAnimationFrame(fotogramma);
@@ -843,7 +843,7 @@ void main() {
 
     const origine = area.getBoundingClientRect(), tinte = [], gruppi = [];
     let n = 0;
-    for (const c of cellule) {
+    if (visibile) for (const c of cellule) {
       const x = c.x + origine.left, y = c.y + origine.top;
       // Fuori schermo, ma abbastanza lontano da non influire su ciò che si vede
       if (y + c.r < -200 || y - c.r > tela.clientHeight + 200 || n === MAX) continue;
@@ -864,7 +864,7 @@ void main() {
     });
 
     let m = 0;
-    for (const d of decorative) if (d.r > 0.5 && m < DECORATIVE) metti(3, m++, [d.x + origine.left, d.y + origine.top, d.r, d.tinta + 16 * d.famiglia]);
+    if (visibile) for (const d of decorative) if (d.r > 0.5 && m < DECORATIVE) metti(3, m++, [d.x + origine.left, d.y + origine.top, d.r, d.tinta + 16 * d.famiglia]);
     palette.slice(0, 16).forEach((t, k) => { metti(4, k + 32, tenue(t.tinte[0])); metti(4, k + 48, tenue(t.tinte[1])); });
     gl.uniform1i(u.quanteDecorative, m);
     gl.uniform1f(u.saturazione, tocco.matches ? SATURAZIONE_TOCCO : 1);
@@ -912,7 +912,10 @@ void main() {
     disponi,
     aggiornaTimer(leggi) { for (const c of cellule) if (c.viva) scriviTimer(c, leggi(c.id)); },
     quanteDecorative: () => decorative.filter(d => d.viva).length,
-    mostra() { visibile = true; tela.hidden = false; },
-    nascondi() { visibile = false; tela.hidden = true; }
+    // Nelle altre sezioni restano solo le bolle sfuocate dello sfondo
+    mostra() { visibile = true; avvia(); },
+    nascondi() { visibile = false; avvia(); },
+    // Chiamata a ogni fotogramma prima di disegnare: così tela ed etichette si spostano insieme
+    aOgniFotogramma(f) { primaDelDisegno = f; avvia(); }
   };
 })();

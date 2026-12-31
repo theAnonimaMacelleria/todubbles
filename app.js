@@ -190,15 +190,64 @@ function timer(a) {
 const ingrandisce = a => a.urgenza ? 0.7 * 2.57 ** livello(a) : 1;
 
 // Ogni modifica passa da qui: salva, ridisegna e, se c'è un messaggio, offre Annulla
+// Ctrl+Z torna indietro di un'azione alla volta, finché la pagina resta aperta
+const PASSATO_MAX = 50;
+let passato = [];         // le azioni fatte, dalla più vecchia: { attivita: differenze, categorie: differenze }
 let annullaUltima = null;
-function modifica(azione, messaggio) {
-  const prima = JSON.stringify(stato);
-  annullaUltima = () => {
-    stato = JSON.parse(prima);
-    salva();
-    disegna();
-  };
+
+// Cosa cambia tra due elenchi: per ogni voce toccata, com'era e com'è diventata (null se non c'è)
+function differenze(prima, dopo) {
+  const cerca = (elenco, id) => elenco.find(x => x.id === id) ?? null;
+  const voci = [...new Set([...prima, ...dopo].map(x => x.id))]
+    .map(id => ({ id, prima: cerca(prima, id), dopo: cerca(dopo, id) }))
+    .filter(v => JSON.stringify(v.prima) !== JSON.stringify(v.dopo));
+  return { voci, ordine: prima.map(x => x.id) };
+}
+// Rimette com'era solo ciò che l'azione ha toccato: quello arrivato intanto da altri dispositivi resta
+function ripristina(elenco, { voci, ordine }, siToglie = () => true) {
+  for (const { id, prima, dopo } of voci) {
+    const i = elenco.findIndex(x => x.id === id);
+    if (!prima) { if (i >= 0 && siToglie(id)) elenco.splice(i, 1); }
+    else if (!dopo) { if (i < 0) elenco.push(prima); }
+    else if (i >= 0) for (const k of new Set([...Object.keys(prima), ...Object.keys(dopo)])) {
+      if (JSON.stringify(prima[k]) === JSON.stringify(dopo[k])) continue;
+      if (k in prima) elenco[i][k] = prima[k];
+      else delete elenco[i][k];
+    }
+  }
+  const posto = x => { const i = ordine.indexOf(x.id); return i < 0 ? Infinity : i; };
+  if (voci.some(v => !v.prima || !v.dopo)) elenco.sort((a, b) => posto(a) === posto(b) ? 0 : posto(a) - posto(b));
+}
+function annulla(azione) {
+  if (!passato.includes(azione)) return;
+  passato = passato.filter(x => x !== azione);
+  const { attivita, categorie } = structuredClone(azione);
+  ripristina(stato.attivita, attivita);
+  // Una categoria che ora contiene attività non si toglie
+  ripristina(stato.categorie, categorie, id => stato.categorie.length > 1 && !stato.attivita.some(a => a.categoria === id));
+  for (const a of stato.attivita) if (!stato.categorie.some(c => c.id === a.categoria)) a.categoria = stato.categorie[0].id;
+  salva();
+  disegna();
+}
+addEventListener('keydown', e => {
+  // Conta la lettera Z; con gli alfabeti non latini, il tasto dove sta la Z
+  const tasto = e.key.toLowerCase(), zeta = tasto === 'z' || e.code === 'KeyZ' && !/^[a-z]$/.test(tasto);
+  if (!zeta || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.repeat) return;
+  // Mentre si scrive annulla il testo, come sempre; con una finestra aperta non cambia ciò che sta dietro
+  if (document.querySelector('dialog[open]') || e.target.closest?.('textarea, input[type=text]')) return;
+  e.preventDefault();
+  const ultima = passato.at(-1);
+  if (ultima) annulla(ultima);
+  avvisa(tr(ultima ? 'Azione annullata' : 'Niente da annullare'));
+});
+
+// senzaRitorno: per ciò che è già partito verso qualcun altro, e che tornare indietro farebbe perdere
+function modifica(azione, messaggio, senzaRitorno = false) {
+  const prima = JSON.parse(JSON.stringify(stato));
   azione();
+  const fatta = structuredClone({ attivita: differenze(prima.attivita, stato.attivita), categorie: differenze(prima.categorie, stato.categorie) });
+  annullaUltima = () => annulla(fatta);
+  if (!senzaRitorno && (fatta.attivita.voci.length || fatta.categorie.voci.length)) passato = [...passato, fatta].slice(-PASSATO_MAX);
   const salvato = salva();
   disegna();
   if (!salvato) avvisa(tr('Il browser non permette di salvare: le modifiche andranno perse.'));
@@ -1119,7 +1168,7 @@ $('finestra-ricevuta').querySelector('form').onsubmit = e => {
   if (m.nome && !Scambio.rubrica().some(x => x.id === m.da)) Scambio.annotaPersona(m.da, m.nome);
   filtroCategorie.rendiVisibile(categoria);
   filtroUrgenze.rendiVisibile(tipoUrgenza(nuova));
-  if (!trova(nuova.id)) modifica(() => stato.attivita.push(nuova));
+  if (!trova(nuova.id)) modifica(() => stato.attivita.push(nuova), '', true);
   Scambio.rispondi(m.id);
   if (!$('finestra-ricevuta').open) { mostra('cellule'); avvisa(tr('Bolla aggiunta')); }
 };
@@ -1161,7 +1210,7 @@ $('finestra-invia').querySelector('form').onsubmit = async e => {
   if (a) modifica(() => {
     aggiornaAttivita(a, daInviare);
     a.inviata = [...(a.inviata ?? []).filter(x => x.id !== id), { id, nome, quando: Date.now() }].slice(-20);
-  });
+  }, '', true);
   avvisa(nomeSuo ? tr('Bolla inviata a {nome}', { nome: nomeSuo }) : tr('Bolla inviata'));
 };
 
@@ -1280,12 +1329,62 @@ function disegna() {
   if (vista === 'categorie') disegnaCategorie();
 }
 
+// Le sezioni stanno una accanto all'altra, nell'ordine del menu: si scorre di lato e lo sfondo resta fermo
+const DURATA_SCORRIMENTO = 520;  // millisecondi
+const SEZIONI = [...document.querySelectorAll('[data-vista]')].map(b => b.dataset.vista);
+const menoMovimento = matchMedia('(prefers-reduced-motion: reduce)');
+let finisciScorrimento = null;
+
+function scorri(esce, entra, verso, fine) {
+  const main = esce.parentElement, { left, top, width } = esce.getBoundingClientRect(), largo = esce.offsetWidth;
+  // Chi esce resta dov'era sullo schermo, anche se la pagina torna in cima
+  Object.assign(esce.style, {
+    position: 'absolute', zIndex: -1, margin: 0, maxWidth: 'none', pointerEvents: 'none',
+    left: left - (largo - width) / 2 - main.getBoundingClientRect().left + 'px', width: largo + 'px', height: esce.offsetHeight + 'px'
+  });
+  esce.inert = true;
+  main.classList.add('scivola');
+  let inizio = null;
+  const posa = quota => {
+    esce.style.top = top - main.getBoundingClientRect().top + 'px';
+    esce.style.translate = -verso * quota * innerWidth + 'px';
+    entra.style.translate = verso * (1 - quota) * innerWidth + 'px';
+  };
+  posa(0);
+  const attesa = setTimeout(() => finisciScorrimento?.(), DURATA_SCORRIMENTO + 1000);  // se la pagina non è visibile
+  finisciScorrimento = () => {
+    finisciScorrimento = null;
+    clearTimeout(attesa);
+    Cellule.aOgniFotogramma(null);
+    esce.hidden = true;
+    esce.inert = false;
+    for (const k of ['position', 'zIndex', 'margin', 'maxWidth', 'pointerEvents', 'left', 'top', 'width', 'height', 'translate']) esce.style[k] = '';
+    entra.style.translate = '';
+    main.classList.remove('scivola');
+    fine();
+  };
+  Cellule.aOgniFotogramma(ora => {
+    inizio ??= ora;
+    const t = Math.min(1, (ora - inizio) / DURATA_SCORRIMENTO);
+    if (t === 1) finisciScorrimento();
+    else posa(t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);  // parte e arriva piano
+  });
+}
+
 function mostra(nome) {
+  finisciScorrimento?.();
+  const prima = vista;
+  if (prima !== nome && !menoMovimento.matches) {
+    // In arabo la pagina è specchiata, e anche il verso
+    const verso = Math.sign(SEZIONI.indexOf(nome) - SEZIONI.indexOf(prima)) * (document.documentElement.dir === 'rtl' ? -1 : 1);
+    scorri($('vista-' + prima), $('vista-' + nome), verso, () => { if (vista !== 'cellule') Cellule.nascondi(); });
+  }
   vista = nome;
-  if (nome === 'cellule') Cellule.mostra(); else Cellule.nascondi();
+  if (nome === 'cellule') Cellule.mostra();
+  else if (!finisciScorrimento) Cellule.nascondi();
   $('filtri').hidden = nome !== 'cellule';
   for (const b of document.querySelectorAll('[data-vista]')) {
-    $('vista-' + b.dataset.vista).hidden = b.dataset.vista !== nome;
+    $('vista-' + b.dataset.vista).hidden = b.dataset.vista !== nome && !(finisciScorrimento && b.dataset.vista === prima);
     if (b.dataset.vista === nome) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   }
