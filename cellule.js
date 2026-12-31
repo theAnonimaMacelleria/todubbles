@@ -297,7 +297,7 @@ const Cellule = (() => {
     if (c.timer === chiave) return;
     c.timer = chiave;
     const el = c.el.querySelector('.timer');
-    el.style.fontSize = Math.min(18, Math.max(12, c.meta * 0.14)) + 'px';
+    el.style.fontSize = Math.min(10, Math.max(8, c.meta * 0.07)) + 'px';
     el.textContent = '';
     for (const t of testi) {
       el.textContent = t;
@@ -312,7 +312,7 @@ const Cellule = (() => {
     c.el.querySelector('.fatto').setAttribute('aria-label', tr('Segna come fatta: {testo}', { testo }));
     c.el.style.width = c.el.style.height = c.meta * 2 + 'px';
     c.el.style.setProperty('--sfumatura', `linear-gradient(${c.colori})`);
-    const n = c.passi.length, sotto = c.el.querySelector('.timer').textContent ? 20 : 0;  // posto per il timer
+    const n = c.passi.length, sotto = c.el.querySelector('.timer').textContent ? 14 : 0;  // posto per il timer
     c.el.classList.toggle('con-passi', n > 0);
     // La descrizione occupa al massimo due quinti dello spazio; se non c'è posto si legge aprendo la bolla
     const sua = c.el.querySelector('.descrizione'), corpo = Math.min(16, Math.max(11, c.meta * 0.085));

@@ -175,12 +175,13 @@ main { flex: 1; display: flex; flex-direction: column; padding: 0 var(--margine)
 .cellula button { pointer-events: auto; }
 .testata { display: flex; flex-direction: column; align-items: center; }
 /* Il conto alla rovescia sta sotto il testo */
-.timer { margin-top: 5px; font-family: "Montserrat", Arial, sans-serif; -webkit-text-stroke: .5px; transform: scaleX(var(--stretto)); line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.timer { margin-top: 5px; font-family: "Montserrat", Arial, sans-serif; -webkit-text-stroke: .3px; transform: scaleX(var(--stretto)); line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .timer:empty { display: none; }
 /* Testi un po' trasparenti, così prendono il colore della bolla */
 .apri span, .passo span { opacity: .9; }
 .timer { opacity: .65; }
 .apri { display: grid; justify-items: center; }
+.apri > span:first-child { text-transform: uppercase; }  /* solo il titolo: descrizione e step restano come sono scritti */
 .apri .descrizione { margin-top: 3px; font-family: "Montserrat", Arial, sans-serif; line-height: 1.25; -webkit-text-stroke: .35px; transform: scaleX(var(--stretto)); overflow-wrap: anywhere; }
 .apri .descrizione[hidden] { display: none; }
 .con-passi .testata { position: absolute; left: 50%; top: 28%; translate: -50% -50%; }
