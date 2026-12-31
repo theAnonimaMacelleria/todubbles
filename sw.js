@@ -2,11 +2,11 @@
 
 // Fa funzionare Todubbles senza connessione.
 // Con la connessione si usa sempre la versione più recente; senza, l'ultima copia scaricata.
-const COPIA = 'todubbles-30';
+const COPIA = 'todubbles-31';
 const FILE = [
   './', 'style.css', 'testi.js', 'cellule.js', 'sincro.js', 'scambio.js', 'postino.js', 'guida.js', 'app.js', 'manifest.webmanifest',
   'librerie/qrcode.js', 'librerie/firebase-app.js', 'librerie/firebase-auth.js', 'librerie/firebase-firestore.js',
-  'caratteri/cherry-bomb-one.woff2', 'caratteri/cherry-bomb-one-est.woff2',
+  'caratteri/arco.woff', 'caratteri/cherry-bomb-one.woff2', 'caratteri/cherry-bomb-one-est.woff2',
   'caratteri/montserrat.woff2', 'caratteri/montserrat-est.woff2',
   'caratteri/rubik-cirillico.woff2', 'caratteri/montserrat-cirillico.woff2', 'caratteri/baloo-hindi.woff2', 'caratteri/poppins-hindi.woff2',
   'caratteri/baloo-arabo.woff2', 'caratteri/cairo-arabo.woff2', 'caratteri/cherry-bomb-one-kana.woff2',

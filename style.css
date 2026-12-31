@@ -13,6 +13,8 @@
 @font-face { font-family: "Montserrat"; font-weight: 200; font-display: swap; src: url(caratteri/cairo-arabo.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-08FF, U+FB50-FDFF, U+FE70-FEFC; }
 @font-face { font-family: "Cherry Bomb One"; font-weight: 400; font-display: swap; src: url(caratteri/cherry-bomb-one-kana.woff2) format("woff2"); unicode-range: U+3001-3003, U+300C-300F, U+3041-3096, U+309B-309E, U+30A0-30FF, U+FF01, U+FF0B, U+FF1F; }
 
+/* Il carattere delle bolle: Arco, con aggiunte le accentate che mancavano. Lettere uniche, sempre maiuscole */
+@font-face { font-family: "Arco"; font-weight: 400; font-display: swap; src: url(caratteri/arco.woff) format("woff"); }
 :root {
   --fondo: #ebe8e9;
   --fondo-scuro: #dad5da;
@@ -54,6 +56,7 @@ h1, .cellula { font-weight: 400; }
 h1, .cellula, .cellula button, nav #nuova {
   font-family: "Cherry Bomb One", "Arial Rounded MT Bold", Arial, sans-serif;
 }
+.cellula, .cellula button { font-family: "Arco", "Cherry Bomb One", "Arial Rounded MT Bold", Arial, sans-serif; }
 h1 { font-size: 56px; line-height: 1; }
 h2 { font-size: 25px; line-height: 1.15; }
 
