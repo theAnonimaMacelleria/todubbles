@@ -11,6 +11,15 @@
 <link rel="icon" href="icone/icona-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icone/icona-apple-180.png">
 <link rel="stylesheet" href="style.css">
+<script>
+  // Aspetto e sfondo scelti su questo dispositivo, subito: così la pagina non lampeggia
+  (() => {
+    let aspetto, tema;
+    try { aspetto = localStorage.getItem('todoblock-aspetto'); tema = localStorage.getItem('todoblock-tema'); } catch {}
+    if (tema !== 'scuro' && tema !== 'chiaro') tema = matchMedia('(prefers-color-scheme: dark)').matches ? 'scuro' : 'chiaro';
+    Object.assign(document.documentElement.dataset, { aspetto: aspetto === 'caramella' ? 'caramella' : 'essenziale', tema });
+  })();
+</script>
 </head>
 <body>
   <canvas id="tela" aria-hidden="true"></canvas>
@@ -34,6 +43,7 @@
       <button type="button" id="contatti" aria-label="Contatti" title="Contatti"></button>
       <button type="button" id="aiuto" aria-label="Guida" title="Guida"></button>
       <button type="button" id="impostazioni" aria-label="Impostazioni" title="Impostazioni"></button>
+      <button type="button" id="tema"></button>
       <!-- Per la futura versione a pagamento: per attivarlo, aggiungere href e togliere aria-disabled -->
       <a id="pro" role="link" aria-disabled="true">Passa a Pro</a>
     </div>
@@ -105,6 +115,14 @@
         <button type="button" class="contorno" id="nuova-categoria">Aggiungi</button>
       </div>
       <ul id="lista-categorie"></ul>
+      <div class="riquadro">
+        <h2>Aspetto</h2>
+        <p>Cambia la grafica di Todubbles su questo dispositivo.</p>
+        <div id="aspetti">
+          <label class="preset"><input type="radio" name="aspetto" value="essenziale"><i class="saggio"></i><strong>Essenziale</strong><small>Colori piatti e linee, su sfondo chiaro o scuro.</small></label>
+          <label class="preset"><input type="radio" name="aspetto" value="caramella"><i class="saggio"></i><strong>Caramella</strong><small>Bolle lucide con ombre e sfondo sfuocato.</small></label>
+        </div>
+      </div>
       <div class="riquadro">
         <h2>Preset di colori</h2>
         <p>Colora tutte le categorie in un colpo solo.</p>
@@ -258,6 +276,14 @@
     </form>
   </dialog>
 
+  <dialog id="finestra-icona" aria-labelledby="icona-titolo">
+    <form method="dialog">
+      <h2 id="icona-titolo"></h2>
+      <div id="icone"></div>
+      <div class="azioni"><button type="button" class="contorno" id="icona-chiudi">Chiudi</button></div>
+    </form>
+  </dialog>
+
   <dialog id="finestra-conferma" aria-labelledby="conferma-testo">
     <form method="dialog">
       <p id="conferma-testo"></p>
@@ -274,6 +300,7 @@
       <div class="campo">
         <label for="testo">Titolo</label>
         <textarea id="testo" rows="1" maxlength="140" required placeholder="Cosa devi fare?"></textarea>
+        <label id="riga-maiuscolo"><input type="checkbox" id="maiuscolo"> Titolo in maiuscolo</label>
       </div>
       <div class="campo">
         <label for="descrizione">Descrizione (facoltativa)</label>
@@ -350,6 +377,7 @@
   <div id="avviso" role="status"></div>
 
   <script src="testi.js"></script>
+  <script src="icone-categorie.js"></script>
   <script src="cellule.js"></script>
   <script src="librerie/qrcode.js"></script>
   <script src="sincro.js"></script>

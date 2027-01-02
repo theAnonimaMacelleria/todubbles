@@ -9,17 +9,14 @@ const COLORI = {
 // Colori simili: le bolle decorative dello stesso insieme stanno nella stessa membrana
 const SIMILI = [['corallo', 'rosa'], ['giallo', 'sabbia'], ['menta', 'lime'], ['azzurro'], ['lilla']];
 
-// Preset di colori per le categorie: chiavi di COLORI oppure colori qualunque
+// Preset di colori per le categorie: un elenco, oppure una funzione che ne prepara quanti ne servono
 const PALETTE = {
-  'Todubbles': ['azzurro', 'giallo', 'corallo', 'menta', 'lilla', 'rosa', 'lime', 'sabbia'],
-  'Tropicale': ['#f4715a', '#2a9d8f', '#f9b541', '#0b7f86', '#ef8f4c', '#7dbf8a'],
-  'Agrumi': ['#f0742a', '#f9b541', '#a9ba45', '#f46a55', '#e39a2d', '#7fa04a'],
-  'Corallo': ['#ea5a4a', '#79b3a4', '#f49b7c', '#1c7f7f', '#d9778a', '#5a9fb0'],
-  'Autunno': ['#b0562c', '#d8973a', '#7d7a3a', '#c8763f', '#8f4a3a', '#a68a4f'],
-  'Fiori di campo': ['#b8407a', '#b57fc6', '#f7b643', '#87935f', '#d97a9c', '#7f86c4'],
-  'Laguna': ['#4f80bf', '#5fb0b5', '#8db4dc', '#3a5fa0', '#6fa3a0', '#7a8fc9'],
-  'Galassia': ['#6b4a9b', '#d98fb5', '#4a4a9a', '#9a7fd0', '#b0609a', '#5f78c4']
+  // Bianco ghiaccio, ambra calda, corallo terracotta, azzurro polvere, verde acqua spento, sabbia chiara, blu grafite
+  'Ambra e ghiaccio': ['#f4f7fa', '#e8a849', '#e06d53', '#84bfe0', '#66bfa8', '#d9cfc1', '#16202a'],
+  // Dal bianco caldo al nero freddo, in parti uguali tra le categorie
+  'Bianco e nero': quanti => Array.from({ length: quanti }, (_, i) => tra('#f7f1e6', '#10161d', quanti > 1 ? i / (quanti - 1) : 0))
 };
+const tra = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
 // Preset di nomi per le categorie
 const NOMI = {
   'Base': ['Lavoro', 'Casa', 'Personale'],
@@ -28,6 +25,13 @@ const NOMI = {
   'Freelance': ['Clienti', 'Progetti', 'Preventivi', 'Fatture', 'Promozione'],
   'Creatività': ['Idee', 'Bozze', 'In corso', 'Revisioni', 'Consegne'],
   'Viaggio': ['Prenotazioni', 'Documenti', 'Bagagli', 'Da vedere', 'Spese']
+};
+// L'icona di partenza delle categorie con questi nomi; le altre hanno un'etichetta finché non se ne sceglie una
+const ICONE_NOMI = {
+  'Lavoro': 'briefcase', 'Casa': 'home-alt', 'Personale': 'user', 'Spesa': 'shopping-cart', 'Bambini': 'kid', 'Salute': 'heart-rate', 'Bollette': 'invoice',
+  'Tempo libero': 'smile', 'Lezioni': 'graduation-cap', 'Compiti': 'edit-alt', 'Esami': 'clipboard-notes', 'Ricerche': 'microscope', 'Clienti': 'users-alt',
+  'Progetti': 'rocket', 'Preventivi': 'calculator', 'Fatture': 'receipt', 'Promozione': 'megaphone', 'Idee': 'lightbulb-alt', 'Bozze': 'pen', 'In corso': 'hourglass',
+  'Revisioni': 'sync', 'Consegne': 'package', 'Prenotazioni': 'ticket', 'Documenti': 'file-alt', 'Bagagli': 'suitcase', 'Da vedere': 'camera', 'Spese': 'wallet'
 };
 const CATEGORIE_MAX = 16;  // le membrane distinte che si possono disegnare
 
@@ -43,7 +47,7 @@ const nuovoId = () => Date.now().toString(36) + Math.random().toString(36).slice
 
 // attività: { id, testo, peso: 1|2|4, categoria, urgenza: null|{ tipo, numero, scadenza }, creata, completata: null|data, passi: [{ id, testo, fatto }],
 //   e, solo se servono: nascondi: giorni prima della scadenza in cui riappare;
-//   descrizione: testo libero; ripeti: { ogni, unita: chiave di UNITA, giorno: del mese in cui cade, prima: giorni prima della scadenza in cui riappare };
+//   descrizione: testo libero; maiuscolo: vero se il titolo va scritto in maiuscolo; ripeti: { ogni, unita: chiave di UNITA, giorno: del mese in cui cade, prima: giorni prima della scadenza in cui riappare };
 //   nascostaFino: per chi non ha scadenza, data in cui riappare o 0 se la si mostra a mano; inviata: [{ id, nome, quando }] }
 const statoIniziale = () => ({
   categorie: [
@@ -75,7 +79,18 @@ let vista = 'cellule';
 const passiDi = a => a.passi ?? [];  // le attività più vecchie non li hanno
 const categoriaDi = a => stato.categorie.find(c => c.id === a.categoria) ?? stato.categorie[0];
 const COLORE_LIBERO = /^#[0-9a-f]{6}$/;
-const tinte = categoria => COLORI[categoria.colore] ?? (COLORE_LIBERO.test(categoria.colore) ? sfuma(categoria.colore) : COLORI.sabbia);
+const piatto = () => document.documentElement.dataset.aspetto === 'essenziale';
+// Nell'aspetto essenziale un colore scelto a mano resta esattamente quello
+const tinte = (categoria, unita = piatto()) => COLORI[categoria.colore] ?? (!COLORE_LIBERO.test(categoria.colore) ? COLORI.sabbia : unita ? [categoria.colore, categoria.colore] : sfuma(categoria.colore));
+// Sui colori scelti a mano molto chiari, e sui grigi chiari, il testo è scuro. La stessa regola è in chiara(), in cellule.js
+function chiaro({ colore }) {
+  if (!COLORE_LIBERO.test(colore)) return false;
+  const [r, g, b] = rgb(colore).map(v => v / 255);
+  return r * 0.30 + g * 0.59 + b * 0.11 > (Math.max(r, g, b) - Math.min(r, g, b) < 0.2 ? 0.6 : 0.77);
+}
+const iconaDi = c => Object.hasOwn(ICONE, c.icona ?? '') ? c.icona
+  : Object.entries(ICONE_NOMI).find(([nome]) => nome === c.nome || tr(nome) === c.nome)?.[1] ?? 'tag-alt';
+const disegnoIcona = nome => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONE[nome]}"/></svg>`;
 const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
 
 // Da un colore scelto liberamente ricava la seconda tinta: più luminosa, spostata verso il giallo, il ciano o il rosa
@@ -91,7 +106,9 @@ function sfuma(colore) {
 }
 function colora(el, categoria) {
   el.classList.add('colorato');
-  el.style.setProperty('--sfumatura', `linear-gradient(${tinte(categoria)})`);
+  el.classList.toggle('chiara', chiaro(categoria));
+  el.style.setProperty('--sfumatura', `linear-gradient(${tinte(categoria, false)})`);
+  el.style.setProperty('--tinta', `color-mix(in srgb, ${tinte(categoria, true)[0]} 70%, ${tinte(categoria, true)[1]})`);  // aspetto essenziale
 }
 
 /* ---------- Urgenza ---------- */
@@ -321,8 +338,9 @@ function disegnaCellule() {
     const c = categoriaDi(a);
     // Con dei passi la bolla cresce, per contenerli
     const peso = a.peso * ingrandisce(a) + Math.min(7, passiDi(a).length * 1.3);
-    return { urgenza: livello(a), luce: a.urgenza?.tipo === 'super', timer: timer(a), id: a.id, testo: a.testo, descrizione: a.descrizione ?? '', peso, passi: passiDi(a), colori: tinte(c), gruppo: c.id };
-  }), { apri: apriScheda, completa, spunta, aperte: daFare.length,
+    return { urgenza: livello(a), luce: a.urgenza?.tipo === 'super', timer: timer(a), id: a.id, testo: a.testo, descrizione: a.descrizione ?? '', maiuscolo: !!a.maiuscolo, peso, passi: passiDi(a), colori: tinte(c), chiara: chiaro(c), gruppo: c.id };
+  }), { apri: apriScheda, completa, spunta, scegliIcona, aggiungi: categoria => apriScheda(null, categoria),
+    gruppi: stato.categorie.map(c => ({ id: c.id, colori: tinte(c), chiara: chiaro(c), icona: disegnoIcona(iconaDi(c)), nome: c.nome })), aperte: daFare.length,
     colori: Object.entries(COLORI).map(([nome, tinte]) => ({ tinte, famiglia: SIMILI.findIndex(s => s.includes(nome)) })) });
 }
 
@@ -489,7 +507,12 @@ function disegnaCategorie() {
     colori.setAttribute('role', 'radiogroup');
     colori.setAttribute('aria-label', tr('Colore di {nome}', { nome: c.nome }));
 
-    const riga = crea('li', {}, nome);
+    const icona = crea('button', { type: 'button', className: 'icona', innerHTML: disegnoIcona(iconaDi(c)), onclick: () => scegliIcona(c.id) });
+    icona.setAttribute('aria-label', tr('Icona di {nome}', { nome: c.nome }));
+    icona.title = tr("Scegli un'icona");
+    icona.dataset.categoria = c.id;
+    colora(icona, c);
+    const riga = crea('li', {}, icona, nome);
     if (stato.categorie.length > 1) riga.append(crea('button', {
       type: 'button', className: 'testo', textContent: tr('Elimina'), onclick: () => eliminaCategoria(c)
     }));
@@ -498,9 +521,32 @@ function disegnaCategorie() {
   }));
 }
 
+// Un'icona per ogni categoria: sta nella bolla al centro del gruppo
+function scegliIcona(id) {
+  const c = stato.categorie.find(x => x.id === id);
+  if (!c) return;
+  $('icona-titolo').textContent = tr('Icona di {nome}', { nome: c.nome });
+  const ora = iconaDi(c);
+  $('icone').replaceChildren(...Object.keys(ICONE).map(nome => {
+    const b = crea('button', { type: 'button', className: 'icona', innerHTML: disegnoIcona(nome), title: nome.replaceAll('-', ' '), onclick: () => {
+      $('finestra-icona').close();
+      if (nome !== ora) modifica(() => { stato.categorie.find(x => x.id === id).icona = nome; });
+      document.querySelector(`#lista-categorie [data-categoria="${CSS.escape(id)}"]`)?.focus();
+    } });
+    b.setAttribute('aria-label', b.title);
+    b.setAttribute('aria-pressed', nome === ora);
+    return b;
+  }));
+  $('finestra-icona').showModal();
+  const scelta = $('icone').querySelector('[aria-pressed=true]');
+  scelta.scrollIntoView({ block: 'center' });
+  scelta.focus({ preventScroll: true });
+}
+$('icona-chiudi').onclick = () => $('finestra-icona').close();
+
 $('palette').append(...Object.entries(PALETTE).map(([nome, colori]) => crea('button', {
   type: 'button', className: 'preset', onclick: () => usaColori(colori)
-}, crea('span', { className: 'strisce' }, ...colori.slice(0, 6).map(colore => {
+}, crea('span', { className: 'strisce' }, ...(typeof colori === 'function' ? colori(7) : colori).map(colore => {
   const i = crea('i');
   colora(i, { colore });
   return i;
@@ -509,7 +555,8 @@ $('nomi-pronti').append(...Object.entries(NOMI).map(([nome, voci]) => crea('butt
   type: 'button', className: 'preset', onclick: () => usaNomi(voci.map(v => ({ nome: tr(v) })))
 }, crea('strong', { textContent: tr(nome) }), crea('small', { textContent: voci.map(v => tr(v)).join(', ') }))));
 
-function usaColori(colori) {
+function usaColori(elenco) {
+  const colori = typeof elenco === 'function' ? elenco(stato.categorie.length) : elenco;
   modifica(() => stato.categorie.forEach((c, i) => { c.colore = colori[i % colori.length]; }), tr('Colori applicati'));
 }
 
@@ -774,10 +821,11 @@ function disegnaSceltaCategoria(dove, scelta) {
   }));
 }
 
-function apriScheda(id = null) {
+// categoria: quella già scelta per una nuova attività
+function apriScheda(id = null, categoria) {
   inModifica = id;
   const a = id && trova(id);
-  const scelta = a ? categoriaDi(a) : categoriaProposta();
+  const scelta = a ? categoriaDi(a) : stato.categorie.find(c => c.id === categoria) ?? categoriaProposta();
 
   $('scheda-titolo').textContent = a ? tr('Modifica attività') : tr('Nuova attività');
   $('salva').textContent = a ? tr('Salva') : tr('Aggiungi');
@@ -785,6 +833,7 @@ function apriScheda(id = null) {
   $('invia-a').hidden = !a || !Sincro.possibile;
   $('testo').value = a ? a.testo : '';
   $('descrizione').value = a?.descrizione ?? '';
+  $('maiuscolo').checked = !!a?.maiuscolo;
   $('testo').setCustomValidity('');
   document.querySelector(`[name="peso"][value="${a ? a.peso : 2}"]`).checked = true;
   disegnaSceltaCategoria($('scelta-categoria'), scelta);
@@ -826,6 +875,7 @@ function aggiornaAttivita(a, campi) {
   delete a.nascondi;  // ci sono solo quando servono
   delete a.nascostaFino;
   delete a.descrizione;
+  delete a.maiuscolo;
   delete a.ripeti;
   Object.assign(a, campi);
 }
@@ -844,6 +894,7 @@ function leggiScheda() {
   const campi = { passi, testo, peso: Number(dati.get('peso')), categoria: dati.get('categoria') };
   const descrizione = $('descrizione').value.trim();
   if (descrizione) campi.descrizione = descrizione;
+  if ($('maiuscolo').checked) campi.maiuscolo = true;
   campi.urgenza = urgenzaCambiata ? leggiUrgenza() : trova(inModifica)?.urgenza ?? null;
   if (!$('riga-nascondi').hidden && $('nascondi').checked) {
     if (campi.urgenza?.scadenza) campi.nascondi = Number($('nascondi-giorni').value);
@@ -905,7 +956,8 @@ const testoValido = (x, massimo) => typeof x === 'string' ? x.trim().slice(0, ma
 const dataValida = x => Number.isFinite(x) ? x : null;
 function controllaCategoria(c) {
   if (!testoValido(c?.id, 60) || !testoValido(c.nome, 60)) return null;
-  return { id: testoValido(c.id, 60), nome: testoValido(c.nome, 60), colore: Object.hasOwn(COLORI, c.colore) || COLORE_LIBERO.test(c.colore) ? c.colore : 'sabbia' };
+  return { id: testoValido(c.id, 60), nome: testoValido(c.nome, 60), colore: Object.hasOwn(COLORI, c.colore) || COLORE_LIBERO.test(c.colore) ? c.colore : 'sabbia',
+    ...(Object.hasOwn(ICONE, c.icona ?? '') && { icona: c.icona }) };
 }
 function controllaAttivita(a) {
   if (!testoValido(a?.id, 60) || !testoValido(a.testo, 140)) return null;
@@ -928,6 +980,7 @@ function controllaAttivita(a) {
     ...(Number.isInteger(a.nascondi) && a.nascondi > 0 && a.nascondi < 1000 && { nascondi: a.nascondi }),
     ...(dataValida(a.nascostaFino) !== null && { nascostaFino: a.nascostaFino }),
     ...(testoValido(a.descrizione, 300) && { descrizione: testoValido(a.descrizione, 300) }),
+    ...(a.maiuscolo === true && { maiuscolo: true }),
     ...(ripeti && { ripeti }),
     ...(inviata.length && { inviata })
   };
@@ -1321,6 +1374,29 @@ $('finestra-impostazioni').querySelector('form').onsubmit = e => {
   location.reload();  // i testi si traducono all'apertura
 };
 
+/* ---------- Aspetto ---------- */
+
+// "Essenziale" (chiaro o scuro) o "Caramella". Vale solo su questo dispositivo; la pagina lo legge anche all'apertura, in index.html
+const radice = document.documentElement;
+function applicaAspetto() {
+  const { aspetto, tema } = radice.dataset, fondo = getComputedStyle(radice).getPropertyValue('--fondo').trim();
+  Cellule.aspetto(aspetto === 'essenziale' ? fondo : null);
+  document.querySelector('meta[name=theme-color]').content = getComputedStyle(radice).getPropertyValue('--cima').trim() || fondo;
+  $('tema').hidden = aspetto !== 'essenziale';
+  $('tema').title = tr(tema === 'scuro' ? 'Sfondo chiaro' : 'Sfondo scuro');
+  $('tema').setAttribute('aria-label', $('tema').title);
+  document.querySelector(`[name=aspetto][value=${aspetto}]`).checked = true;
+}
+function scegliAspetto(nome, valore) {
+  radice.dataset[nome] = valore;
+  try { localStorage.setItem('todoblock-' + nome, valore); } catch {}
+  applicaAspetto();
+  if (nome === 'aspetto') disegna();  // cambia anche il carattere: i testi si misurano di nuovo
+}
+$('tema').onclick = () => scegliAspetto('tema', radice.dataset.tema === 'scuro' ? 'chiaro' : 'scuro');
+for (const r of document.querySelectorAll('[name=aspetto]')) r.onchange = () => scegliAspetto('aspetto', r.value);
+applicaAspetto();
+
 /* ---------- Viste ---------- */
 
 function disegna() {
@@ -1405,13 +1481,18 @@ setInterval(() => {
   else Cellule.aggiornaTimer(id => timer(trova(id)));
 }, 1000);
 addEventListener('visibilitychange', aggiorna);
-addEventListener('resize', () => { if (vista === 'cellule') disegnaCellule(); });
+let attesaMisura;
+addEventListener('resize', () => {
+  clearTimeout(attesaMisura);
+  // L'aspetto essenziale ricalcola la grandezza delle bolle: meglio una volta sola, a finestra ferma
+  attesaMisura = setTimeout(() => { if (vista === 'cellule') disegnaCellule(); }, radice.dataset.aspetto === 'essenziale' ? 120 : 0);
+});
 
 mostra('cellule');
 apriPrivacy();
 avviaDispositivi().catch(console.error);
 
 // I testi si misurano di nuovo quando il carattere è arrivato
-document.fonts.load('16px "Cherry Bomb One"').then(disegna, () => {});
+document.fonts.load(radice.dataset.aspetto === 'essenziale' ? '700 16px "Google Sans"' : '16px "Cherry Bomb One"').then(disegna, () => {});
 // I caratteri delle altre scritture si caricano solo quando servono, anche a pagina già aperta
 document.fonts.addEventListener('loadingdone', () => { if (vista === 'cellule') disegnaCellule(); });
